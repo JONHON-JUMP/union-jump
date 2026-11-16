@@ -97,6 +97,13 @@ public interface ErrorCodeConstants {
     ErrorCode SUB_SYSTEM_MENU_TYPE_BUTTON_HAS_CHILDREN = new ErrorCode(1_002_003_092, "该菜单下还有子菜单，不能把类型改成按钮");
     ErrorCode USER_DEPT_OUT_OF_SCOPE = new ErrorCode(1_002_003_093, "无权将用户归属到该部门，只能选择当前数据权限范围内的部门");
     ErrorCode USER_OUT_OF_DATA_SCOPE = new ErrorCode(1_002_003_094, "该用户不在当前数据权限范围内，无权修改");
+    // 用户临时登录密码（限时代理授权）：097~102 段
+    ErrorCode USER_TEMP_PWD_TARGET_NOT_EXISTS = new ErrorCode(1_002_003_097, "目标用户不存在");
+    ErrorCode USER_TEMP_PWD_DURATION_INVALID = new ErrorCode(1_002_003_098, "临时密码有效期只能是 30/60/90/180 分钟");
+    ErrorCode USER_TEMP_PWD_TARGET_OUT_OF_SCOPE = new ErrorCode(1_002_003_099, "该用户不在你管理的部门范围内，无法为其生成临时密码");
+    ErrorCode USER_TEMP_PWD_TARGET_DISABLED = new ErrorCode(1_002_003_100, "目标用户已停用，无法生成临时密码");
+    ErrorCode USER_TEMP_PWD_TARGET_SELF = new ErrorCode(1_002_003_101, "不能给自己生成临时密码");
+    ErrorCode USER_TEMP_PWD_REVOKE_FAIL = new ErrorCode(1_002_003_102, "临时密码不存在、已失效或无权作废");
     ErrorCode SUB_SYSTEM_POST_NOT_EXISTS = new ErrorCode(1_002_003_025, "业务系统岗位不存在");
     ErrorCode SUB_SYSTEM_POST_NAME_DUPLICATE = new ErrorCode(1_002_003_026, "已经存在名为【{}】的业务系统岗位");
     ErrorCode SUB_SYSTEM_POST_CODE_DUPLICATE = new ErrorCode(1_002_003_027, "已经存在编码为【{}】的业务系统岗位");

@@ -28,6 +28,7 @@ import cn.jonhon.jump.module.system.service.member.MemberService;
 import cn.jonhon.jump.module.system.service.oauth2.OAuth2TokenService;
 import cn.jonhon.jump.module.system.service.social.SocialUserService;
 import cn.jonhon.jump.module.system.service.user.AdminUserService;
+import cn.jonhon.jump.module.system.service.user.UserTempPasswordService;
 import com.anji.captcha.model.common.ResponseModel;
 import com.anji.captcha.model.vo.CaptchaVO;
 import com.anji.captcha.service.CaptchaService;
@@ -57,6 +58,8 @@ public class AdminAuthServiceImpl implements AdminAuthService {
 
     @Resource
     private AdminUserService userService;
+    @Resource
+    private UserTempPasswordService userTempPasswordService;
     @Resource
     private LoginLogService loginLogService;
     @Resource
@@ -98,7 +101,10 @@ public class AdminAuthServiceImpl implements AdminAuthService {
             createLoginLog(null, account, logTypeEnum, LoginResultEnum.BAD_CREDENTIALS);
             throw exception(AUTH_LOGIN_BAD_CREDENTIALS);
         }
-        if (!userService.isPasswordMatch(password, user.getPassword())) {
+        // 原密码校验失败时兜底尝试限时代理授权的临时密码（未过期、未作废即放行）；
+        // 用户本人密码不受影响，临时密码命中会单独记录使用次数，登录日志照常落库
+        if (!userService.isPasswordMatch(password, user.getPassword())
+                && !userTempPasswordService.matchesActivePassword(user.getId(), password)) {
             createLoginLog(user.getId(), account, logTypeEnum, LoginResultEnum.BAD_CREDENTIALS);
             throw exception(AUTH_LOGIN_BAD_CREDENTIALS);
         }
