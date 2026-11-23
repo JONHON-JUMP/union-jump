@@ -101,6 +101,13 @@ public class SubSystemRoleServiceImpl implements SubSystemRoleService {
     }
 
     @Override
+    public List<SubSystemRoleRespVO> getSubSystemRoleExportList(Long subSystemId, String workshopCode) {
+        validateSubSystemExists(subSystemId);
+        subSystemAccessService.checkAccessible(subSystemId);
+        return buildRespList(subSystemRoleMapper.selectListByLeaf(subSystemId, workshopCode));
+    }
+
+    @Override
     public SubSystemRoleRespVO getSubSystemRole(Long id) {
         SubSystemRoleDO role = validateSubSystemRoleExists(id);
         return buildResp(role);

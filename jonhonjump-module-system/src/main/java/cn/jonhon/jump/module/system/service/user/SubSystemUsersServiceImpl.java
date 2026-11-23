@@ -196,6 +196,13 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
         PageResult<SubSystemUsersDO> pageResult = subSystemUsersMapper.selectPage(pageReqVO, teamCodes, allowedSubSystemIds);
         return new PageResult<>(buildRespList(pageResult.getList()), pageResult.getTotal());
     }
+
+    @Override
+    public List<SubSystemUsersRespVO> getSubSystemUserExportList(Long subSystemId, String workshopId) {
+        validateSubSystemExists(subSystemId);
+        subSystemAccessService.checkAccessible(subSystemId);
+        return buildRespList(subSystemUsersMapper.selectListByLeaf(subSystemId, workshopId));
+    }
     @Override
     public SubSystemUsersRespVO getSubSystemUser(Long id) {
         SubSystemUsersDO user = validateSubSystemUserExists(id);
@@ -330,8 +337,8 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
         if (mainUserId == null || StrUtil.isBlank(username)) {
             return;
         }
-        // 正常：JUMP用户名=业务用户名；带 '-'：JUMP 取工号，业务侧仍为 工号-后缀（如 11909 ↔ 11909-1）
-        List<SubSystemUsersDO> rows = subSystemUsersMapper.selectListByUsernameOrDashSuffix(username.trim());
+        // 挂接候选：用户名等于工号；旧数据「工号-后缀」（11909 ↔ 11909-1）；「车间编号_工号」（11909 ↔ 4200_11909）
+        List<SubSystemUsersDO> rows = subSystemUsersMapper.selectListForAutoBind(username.trim());
         if (CollUtil.isEmpty(rows)) {
             return;
         }
@@ -431,14 +438,22 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
         return adminUserMapper.selectById(currentMainUserId) == null;
     }
 
-    /** 花名册用户名与主系统用户名相同则挂上；已挂过或该主用户在本系统已有别的行则不动 */
+    /** 花名册用户名与主系统用户名相同、或为「车间编号_工号」形式（4200_11909 ↔ 11909）时挂上；已挂过或该主用户在本系统已有别的行则不动 */
     private void tryAutoBindMainUser(SubSystemUsersDO roster) {
         if (roster == null || roster.getId() == null || !canAutoBind(roster.getMainUserId())
                 || StrUtil.isBlank(roster.getUsername())) {
             return;
         }
         try {
-            AdminUserDO main = adminUserMapper.selectByUsername(roster.getUsername().trim());
+            String rosterUsername = roster.getUsername().trim();
+            AdminUserDO main = adminUserMapper.selectByUsername(rosterUsername);
+            if (main == null) {
+                // 车间编号_工号：取末段工号再找 JUMP 用户（4200_11909 → 11909）
+                int underscore = rosterUsername.lastIndexOf('_');
+                if (underscore > 0 && underscore < rosterUsername.length() - 1) {
+                    main = adminUserMapper.selectByUsername(rosterUsername.substring(underscore + 1));
+                }
+            }
             if (main == null) {
                 return;
             }

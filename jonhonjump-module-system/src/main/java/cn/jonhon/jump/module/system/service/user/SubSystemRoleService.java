@@ -11,6 +11,9 @@ public interface SubSystemRoleService {
 
     PageResult<SubSystemRoleRespVO> getSubSystemRolePage(SubSystemRolePageReqVO pageReqVO);
 
+    /** 按系统叶子导出。workshopCode 为空表示系统级叶子，不导出其它车间。 */
+    List<SubSystemRoleRespVO> getSubSystemRoleExportList(Long subSystemId, String workshopCode);
+
     SubSystemRoleRespVO getSubSystemRole(Long id);
 
     /**

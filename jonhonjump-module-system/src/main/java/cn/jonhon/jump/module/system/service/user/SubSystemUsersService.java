@@ -105,6 +105,9 @@ public interface SubSystemUsersService {
 
     PageResult<SubSystemUsersRespVO> getSubSystemUserPage(SubSystemUsersPageReqVO pageReqVO);
 
+    /** 按系统叶子导出。workshopId 为空表示系统级叶子，不导出其它车间。 */
+    List<SubSystemUsersRespVO> getSubSystemUserExportList(Long subSystemId, String workshopId);
+
 
 
     /**

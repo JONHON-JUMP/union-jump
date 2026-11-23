@@ -237,7 +237,7 @@ import {
 } from '@/api/system/subSystemEmployee'
 import SubSystemUserEditDialog from '@/views/system/components/SubSystemUserEditDialog'
 import { getLeafApiBindings, bindingLabel } from '@/api/system/subSystemApiBinding'
-import { subSystemRoleOptionLabel, isSubSystemRoleOptionDisabled, filterSubSystemRoleOptions } from '@/utils/subSystemRoleOption'
+import { subSystemRoleOptionLabel, isSubSystemRoleOptionDisabled, filterSubSystemRoleOptions, findUnlinkedRoleNames } from '@/utils/subSystemRoleOption'
 
 export default {
   name: 'SystemUserDetail',
@@ -260,8 +260,8 @@ export default {
         targetLabel: '',
         workshopId: undefined,
         roleIds: [],
-        // 默认不同步外部：避免角色未关联外部时默认报“同步失败”
-        syncToExternal: false,
+        // 默认同步外部；所选角色未关联外部时提交前自动降级为仅保存 JUMP（见 submitRole）
+        syncToExternal: true,
         apiSubSystemId: undefined,
         rosterSubSystemId: undefined
       },
@@ -439,8 +439,8 @@ export default {
         roleIds: [],
         // 跨车间选择：默认关闭，仅展示当前车间角色；开启后可选该业务系统全部车间角色
         crossWorkshop: false,
-        // 默认不同步外部，需要时手动勾选
-        syncToExternal: false,
+        // 默认同步外部；所选角色未关联外部时提交前自动降级为仅保存 JUMP（见 submitRole）
+        syncToExternal: true,
         apiSubSystemId: undefined,
         apiLabel: '',
         rosterSubSystemId: row.subSystemId
@@ -475,11 +475,21 @@ export default {
           return
         }
       }
+      // 所选角色未关联外部时推送必失败：自动放弃「同步外部」只保存 JUMP 分配，
+      // 不让默认勾选的同步直接撞一次外部报错
+      let syncToExternal = !!this.roleForm.syncToExternal
+      if (syncToExternal) {
+        const unlinked = findUnlinkedRoleNames(this.roleOptions, this.roleForm.roleIds)
+        if (unlinked.length) {
+          syncToExternal = false
+          this.$modal.msgWarning('所选角色中「' + unlinked.join('、') + '」未关联外部，本次不同步外部，仅保存 JUMP 分配')
+        }
+      }
       this.roleSubmitting = true
       assignSubSystemUserRole({
         id: this.roleForm.id,
         roleIds: this.roleForm.roleIds || [],
-        syncToExternal: !!this.roleForm.syncToExternal
+        syncToExternal: syncToExternal
       }).then(res => {
         const data = res.data || {}
         if (data.externalSynced && data.externalSuccess === false) {

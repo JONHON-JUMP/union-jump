@@ -5,6 +5,7 @@ import cn.jonhon.jump.framework.mybatis.core.mapper.BaseMapperX;
 import cn.jonhon.jump.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemUsersPageReqVO;
 import cn.jonhon.jump.module.system.dal.dataobject.user.SubSystemUsersDO;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.Collection;
@@ -99,19 +100,25 @@ public interface SubSystemUsersMapper extends BaseMapperX<SubSystemUsersDO> {
      * 上挂匹配：JUMP 登录名=工号时，挂业务花名册
      * <ul>
      *   <li>用户名全等（正常账号）</li>
-     *   <li>或业务用户名为「工号-后缀」（如 JUMP=11909 挂 11909-1）</li>
+     *   <li>或业务用户名为「工号-后缀」（如 JUMP=11909 挂 11909-1，旧数据）</li>
+     *   <li>或业务用户名为「车间编号_工号」（如 JUMP=11909 挂 4200_11909）</li>
      * </ul>
      */
-    default List<SubSystemUsersDO> selectListByUsernameOrDashSuffix(String empNo) {
+    default List<SubSystemUsersDO> selectListForAutoBind(String empNo) {
         String bare = empNo == null ? "" : empNo.trim();
         if (bare.isEmpty()) {
             return java.util.Collections.emptyList();
         }
         String dashPrefix = bare + "-";
+        // 车间编号_工号按末段匹配。转义符用 !：MySQL 默认模式下 '\' 会转义字符串引号导致语法错误，
+        // PG/Oracle/SQLServer/MySQL 对单字符 ESCAPE '!' 均兼容
+        String workshopSuffix = "%!_" + bare;
         return selectList(new LambdaQueryWrapperX<SubSystemUsersDO>()
                 .and(w -> w.eq(SubSystemUsersDO::getUsername, bare)
                         .or()
-                        .likeRight(SubSystemUsersDO::getUsername, dashPrefix)));
+                        .likeRight(SubSystemUsersDO::getUsername, dashPrefix)
+                        .or()
+                        .apply("username LIKE {0} ESCAPE '!'", workshopSuffix)));
     }
 
     /**
@@ -191,10 +198,32 @@ public interface SubSystemUsersMapper extends BaseMapperX<SubSystemUsersDO> {
                 .orderByDesc(SubSystemUsersDO::getId));
     }
 
+    /** 按系统叶子导出：车间编号为空时只取系统级用户 */
+    default List<SubSystemUsersDO> selectListByLeaf(Long subSystemId, String workshopId) {
+        LambdaQueryWrapperX<SubSystemUsersDO> wrapper = new LambdaQueryWrapperX<SubSystemUsersDO>()
+                .eq(SubSystemUsersDO::getSubSystemId, subSystemId)
+                .orderByDesc(SubSystemUsersDO::getId);
+        String code = workshopId == null ? "" : workshopId.trim();
+        if (code.isEmpty()) {
+            wrapper.and(w -> w.isNull(SubSystemUsersDO::getWorkshopId).or().eq(SubSystemUsersDO::getWorkshopId, ""));
+        } else {
+            wrapper.eq(SubSystemUsersDO::getWorkshopId, code);
+        }
+        return selectList(wrapper);
+    }
+
     default Long selectCountBySubSystemIdAndTeamId(Long subSystemId, String teamId) {
         return selectCount(new LambdaQueryWrapperX<SubSystemUsersDO>()
                 .eq(SubSystemUsersDO::getSubSystemId, subSystemId)
                 .eq(SubSystemUsersDO::getTeamId, teamId));
+    }
+
+    /** 班组关联外部回写编码后，把挂旧编码的人员一并迁到新编码，避免引用悬空 */
+    default int updateTeamReferences(Long subSystemId, String oldTeamCode, String newTeamCode) {
+        return update(null, new LambdaUpdateWrapper<SubSystemUsersDO>()
+                .eq(SubSystemUsersDO::getSubSystemId, subSystemId)
+                .eq(SubSystemUsersDO::getTeamId, oldTeamCode)
+                .set(SubSystemUsersDO::getTeamId, newTeamCode));
     }
 
     default Long selectCountBySubSystemIdAndWorkshopId(Long subSystemId, String workshopId) {

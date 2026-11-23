@@ -26,5 +26,7 @@ public class SubSystemTeamDO extends BaseDO {
     private String teamLeaderName;
     /** 车间编号（可空；写在班组自身，不依赖系统车间对照） */
     private String workshopCode;
+    /** 是否已关联外部班组：0 未关联（编码为本地默认=班组名称），1 已关联（编码为对方回写） */
+    private String externalRegistered;
 
 }

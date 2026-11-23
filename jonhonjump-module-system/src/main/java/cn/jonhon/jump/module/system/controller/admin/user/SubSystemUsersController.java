@@ -2,6 +2,7 @@ package cn.jonhon.jump.module.system.controller.admin.user;
 
 
 
+import cn.jonhon.jump.framework.apilog.core.annotation.ApiAccessLog;
 import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.excel.core.util.ExcelUtils;
@@ -24,7 +25,9 @@ import javax.validation.Valid;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
+import static cn.jonhon.jump.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
 import static cn.jonhon.jump.framework.common.pojo.CommonResult.success;
 import static cn.jonhon.jump.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId;
 
@@ -76,6 +79,20 @@ public class SubSystemUsersController {
 
         return success(subSystemUsersService.getSubSystemUserPage(pageReqVO));
 
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "按系统叶子导出外部系统用户")
+    @PreAuthorize("@ss.hasPermission('sub-system:user:list')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportExcel(@RequestParam("subSystemId") Long subSystemId,
+                             @RequestParam(value = "workshopCode", required = false) String workshopCode,
+                             HttpServletResponse response) throws IOException {
+        List<SubSystemUserExportExcelVO> rows = subSystemUsersService
+                .getSubSystemUserExportList(subSystemId, workshopCode).stream()
+                .map(this::toUserExcel)
+                .collect(Collectors.toList());
+        ExcelUtils.write(response, "业务用户.xls", "用户", SubSystemUserExportExcelVO.class, rows);
     }
 
 
@@ -398,6 +415,27 @@ public class SubSystemUsersController {
     ) throws Exception {
         List<SubSystemUserImportExcelVO> list = ExcelUtils.read(file, SubSystemUserImportExcelVO.class);
         return success(subSystemUserImportService.importUserList(subSystemId, list, Boolean.TRUE.equals(updateSupport)));
+    }
+
+    private SubSystemUserExportExcelVO toUserExcel(SubSystemUsersRespVO user) {
+        SubSystemUserExportExcelVO row = new SubSystemUserExportExcelVO();
+        row.setUsername(user.getUsername());
+        row.setNickname(user.getNickname());
+        row.setWorkshopId(user.getWorkshopId());
+        row.setCardNo(user.getCardNo());
+        row.setErpNo(user.getErpNo());
+        row.setTeamId(user.getTeamId());
+        row.setTeamName(user.getTeamName());
+        row.setRoleNames(user.getRoleNames());
+        if (user.getMainUserId() == null || user.getMainUserId() <= 0) {
+            row.setJumpUser("无");
+        } else {
+            row.setJumpUser("1".equals(user.getStatus()) ? "有（禁用）" : "有");
+        }
+        row.setExternalRegistered("1".equals(user.getEmployeeRegistered()) ? "已关联外部" : "未关联");
+        row.setRemark(user.getRemark());
+        row.setCreateTime(user.getCreateTime());
+        return row;
     }
 
 }

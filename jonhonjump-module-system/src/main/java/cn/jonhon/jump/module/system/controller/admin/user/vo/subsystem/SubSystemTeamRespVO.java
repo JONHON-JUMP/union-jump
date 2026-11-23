@@ -42,7 +42,9 @@ public class SubSystemTeamRespVO {
     @Schema(description = "班组长姓名")
     private String teamLeaderName;
 
+    @Schema(description = "是否已关联外部班组：0 未关联，1 已关联")
+    private String externalRegistered;
+
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
-
 }

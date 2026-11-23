@@ -186,6 +186,16 @@ export function assignSubSystemUserRole(data) {
   })
 }
 
+/** 按系统叶子导出用户。workshopCode 空表示系统级叶子 */
+export function exportSubSystemUser(params) {
+  return request({
+    url: '/system/sub-system-users/export-excel',
+    method: 'get',
+    params: params,
+    responseType: 'blob'
+  })
+}
+
 /** 下载子系统用户导入模板 */
 export function importSubSystemUserTemplate() {
   return request({

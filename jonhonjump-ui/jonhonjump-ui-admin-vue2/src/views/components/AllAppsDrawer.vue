@@ -3,7 +3,7 @@
     :visible="visible"
     direction="btt"
     size="100%"
-    :append-to-body="true"
+    :append-to-body="false"
     :modal="false"
     :with-header="false"
     :wrapper-closable="false"
@@ -34,12 +34,14 @@
               type="search"
               aria-label="搜索应用"
               placeholder="搜索应用"
+              tabindex="-1"
               @keydown.esc.stop="handleEscape"
             >
             <button
               v-if="keyword"
               type="button"
               aria-label="清空搜索"
+              tabindex="-1"
               @click="keyword = ''"
             >
               <i class="el-icon-circle-close" />
@@ -49,6 +51,7 @@
             class="drawer-close"
             type="button"
             aria-label="关闭全部应用"
+            tabindex="-1"
             @click="requestClose"
           >
             <i class="el-icon-close" />
@@ -83,19 +86,27 @@
           </button>
         </nav>
 
-        <main class="apps-content">
+        <main ref="appsContent" class="apps-content">
+          <!-- 标题行在搜索/网格两个分支里完全一致，提出来；右侧带抽屉内唯一可见的关闭入口（旧头部已视觉隐藏） -->
           <div class="content-heading">
             <div>
               <h3>{{ contentTitle }}</h3>
             </div>
-            <span>{{ displayedItems.length }} 个入口</span>
+            <div class="content-heading__side">
+              <span>{{ displayedItems.length }} 个入口</span>
+              <button
+                class="drawer-close-floating"
+                type="button"
+                aria-label="关闭全部应用"
+                title="关闭全部应用"
+                @click="requestClose"
+              >
+                <i class="el-icon-close" />
+              </button>
+            </div>
           </div>
-
-          <div
-            v-if="displayedItems.length"
-            :class="keyword ? 'search-results' : 'apps-grid'"
-          >
-            <template v-if="keyword">
+          <template v-if="keyword">
+            <div v-if="displayedItems.length" class="search-results">
               <button
                 v-for="item in displayedItems"
                 :key="item.key"
@@ -109,10 +120,7 @@
                 @touchcancel="handleItemPressEnd"
                 @contextmenu.prevent
               >
-                <span
-                  class="search-result__icon"
-                  :style="iconStyle(item)"
-                >
+                <span class="search-result__icon" :style="iconStyle(item)">
                   <svg-icon :icon-class="item.icon" />
                 </span>
                 <span class="search-result__copy">
@@ -121,76 +129,70 @@
                 </span>
                 <i class="el-icon-arrow-right" />
               </button>
-            </template>
-            <template v-else>
+            </div>
+            <div v-else class="drawer-empty">
+              <span><i class="el-icon-search" /></span>
+              <h3>没有找到匹配的应用</h3>
+              <p>请尝试其他名称，搜索支持一级、二级和三级菜单。</p>
+            </div>
+          </template>
+          <template v-else>
+            <div v-if="displayedItems.length" class="apps-grid">
               <div
                 v-for="item in displayedItems"
                 :key="item.key"
                 class="app-tile-wrap"
                 :class="{ 'is-folder': item.type === 'folder' }"
               >
-              <button
-                type="button"
-                class="app-tile"
-                @click="activateItem(item, $event)"
-                @mousedown="handleLeafPressStart($event, item)"
-                @touchstart.passive="handleLeafPressStart($event, item)"
-                @touchmove.passive="handleItemPressMove"
-                @touchend="handleItemPressEnd"
-                @touchcancel="handleItemPressEnd"
-                @contextmenu.prevent
-              >
-                <span
-                  v-if="item.type === 'folder'"
-                  class="app-icon folder-icon"
-                  :style="[iconStyle(item), folderStyle(item)]"
-                >
-                  <span class="icon-highlight" />
-                  <span class="folder-preview">
+                  <button
+                    type="button"
+                    class="app-tile"
+                    @click="activateItem(item, $event)"
+                    @mousedown="handleLeafPressStart($event, item)"
+                    @touchstart.passive="handleLeafPressStart($event, item)"
+                    @touchmove.passive="handleItemPressMove"
+                    @touchend="handleItemPressEnd"
+                    @touchcancel="handleItemPressEnd"
+                    @contextmenu.prevent
+                  >
                     <span
-                      v-for="child in folderPreviewChildren(item)"
-                      :key="'preview-' + child.key"
-                      class="folder-preview__item"
-                      :style="iconStyle(child)"
+                      v-if="item.type === 'folder'"
+                      class="app-icon folder-icon"
+                      :style="[iconStyle(item), folderStyle(item)]"
                     >
-                      <svg-icon :icon-class="child.icon" />
+                      <span class="icon-highlight" />
+                      <span class="folder-preview">
+                        <span
+                          v-for="child in folderPreviewChildren(item)"
+                          :key="'preview-' + child.key"
+                          class="folder-preview__item"
+                          :style="iconStyle(child)"
+                        >
+                          <svg-icon :icon-class="child.icon" />
+                        </span>
+                      </span>
+                      <em>{{ item.children.length }}</em>
                     </span>
-                  </span>
-                  <em>{{ item.children.length }}</em>
-                </span>
-                <span
-                  v-else
-                  class="app-icon"
-                  :style="iconStyle(item)"
-                >
-                  <span class="icon-highlight" />
-                  <svg-icon :icon-class="item.icon" />
-                </span>
-                <strong :title="item.name">{{ item.name }}</strong>
-              </button>
-              <button
-                v-if="item.type !== 'folder' && item.menuId != null && !(isInQuickNav(item) && isQuickNavLocked(item))"
-                class="pin-app"
-                :class="{ pinned: isInQuickNav(item) }"
-                type="button"
-                :aria-label="isInQuickNav(item) ? '取消快捷导航：' + item.name : '加入快捷导航：' + item.name"
-                :title="isInQuickNav(item) ? '取消快捷导航' : '加入快捷导航'"
-                @click.stop="toggleQuickNav(item)"
-              >
-                <i :class="isInQuickNav(item) ? 'el-icon-star-on' : 'el-icon-star-off'" />
-              </button>
+                    <span v-else class="app-icon" :style="iconStyle(item)">
+                      <span class="icon-highlight" />
+                      <svg-icon :icon-class="item.icon" />
+                    </span>
+                    <strong :title="item.name">{{ item.name }}</strong>
+                  </button>
+                  <button
+                    v-if="item.type !== 'folder' && item.menuId != null && !(isInQuickNav(item) && isQuickNavLocked(item))"
+                    class="pin-app"
+                    :class="{ pinned: isInQuickNav(item) }"
+                    type="button"
+                    :aria-label="isInQuickNav(item) ? '取消快捷导航：' + item.name : '加入快捷导航：' + item.name"
+                    :title="isInQuickNav(item) ? '取消快捷导航' : '加入快捷导航'"
+                    @click.stop="toggleQuickNav(item)"
+                  >
+                    <i :class="isInQuickNav(item) ? 'el-icon-star-on' : 'el-icon-star-off'" />
+                  </button>
+              </div>
             </div>
-            </template>
-          </div>
-
-          <div
-            v-else
-            class="drawer-empty"
-          >
-            <span><i class="el-icon-search" /></span>
-            <h3>没有找到匹配的应用</h3>
-            <p>请尝试其他名称，搜索支持一级、二级和三级菜单。</p>
-          </div>
+          </template>
         </main>
       </div>
 
@@ -384,7 +386,8 @@ export default {
       localQuickNavMenuIds: [],
       localQuickNavLockedMenuIds: [],
       localQuickNavConfigured: false,
-      cachedMenuGroups: []
+      cachedMenuGroups: [],
+      groupScrollLock: false
     }
   },
   computed: {
@@ -492,10 +495,19 @@ export default {
     }
   },
   mounted() {
+    this.markLayer()
     if (this.visible) document.addEventListener('keydown', this.handleDocumentKeydown)
+  },
+  updated() {
+    this.markLayer()
+    this.bindAppsWheel()
   },
   beforeDestroy() {
     document.removeEventListener('keydown', this.handleDocumentKeydown)
+    if (this._appsWheelEl) {
+      this._appsWheelEl.removeEventListener('wheel', this.onAppsWheel, true)
+      this._appsWheelEl = null
+    }
   },
   methods: {
     /** 82 上每个文件夹预览整棵子树 SVG 会拖垮网格切换；最多 9 个角标 */
@@ -503,13 +515,17 @@ export default {
       const children = (item && item.children) || []
       return children.length > 9 ? children.slice(0, 9) : children
     },
+    markLayer() {
+      const el = this.$el
+      if (el && el.classList && !el.classList.contains('all-apps-layer')) {
+        el.classList.add('all-apps-layer')
+      }
+    },
     openWithKeyword(keyword) {
+      // 纯同步外部关键词：顶栏搜索输入期间会逐键调用，这里绝不能动焦点，
+      // 否则焦点会被抢进已视觉隐藏的自带搜索框，顶栏输入一个字后就像“卡死”
       this.keyword = keyword || ''
       this.closeFolder(false)
-      this.$nextTick(() => {
-        const searchInput = this.$refs.searchInput
-        if (searchInput && typeof searchInput.focus === 'function') searchInput.focus()
-      })
     },
     isInQuickNav(item) {
       return isMenuInQuickNav(item.menuId, this.localQuickNavMenuIds)
@@ -623,9 +639,53 @@ export default {
       }
     },
     selectGroup(group) {
+      if (!group) return
       this.keyword = ''
       this.activeGroupKey = group.key
       this.closeFolder()
+      this.$nextTick(() => {
+        const scroller = this.$refs.appsContent
+        if (scroller) scroller.scrollTop = 0
+      })
+    },
+    bindAppsWheel() {
+      const root = this.$el
+      if (!root || !root.addEventListener || root === this._appsWheelEl) return
+      if (this._appsWheelEl) this._appsWheelEl.removeEventListener('wheel', this.onAppsWheel, true)
+      root.addEventListener('wheel', this.onAppsWheel, { passive: false, capture: true })
+      this._appsWheelEl = root
+    },
+    /** 当前目录的菜单已经划完，再往下/往上就左右一起切到相邻目录 */
+    onAppsWheel(event) {
+      if (this.keyword || this.groupScrollLock || this.activeFolder) return
+      const scroller = this.$refs.appsContent
+      if (!scroller || !event || !event.deltaY) return
+      if (event.target !== scroller && !scroller.contains(event.target)) return
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight
+      const atEdge = maxScroll <= 2
+        || (event.deltaY > 0 && scroller.scrollTop >= maxScroll - 2)
+        || (event.deltaY < 0 && scroller.scrollTop <= 2)
+      if (!atEdge) return
+      event.preventDefault()
+      this.stepGroup(event.deltaY > 0 ? 1 : -1)
+    },
+    stepGroup(dir) {
+      const groups = this.menuGroups
+      const index = groups.findIndex(group => group.key === this.activeGroupKey)
+      const next = groups[index + dir]
+      if (!next) return
+      this.groupScrollLock = true
+      this.activeGroupKey = next.key
+      this.closeFolder(false)
+      this.$nextTick(() => {
+        const scroller = this.$refs.appsContent
+        if (scroller) scroller.scrollTop = dir > 0 ? 0 : Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        const activeNav = this.$el && this.$el.querySelector('.group-nav button.active')
+        if (activeNav && activeNav.scrollIntoView) activeNav.scrollIntoView({ block: 'nearest' })
+        window.setTimeout(() => {
+          this.groupScrollLock = false
+        }, 320)
+      })
     },
     activateItem(item, event) {
       if (this.suppressNextItemClick || this.contextMenu.visible) {
@@ -778,19 +838,24 @@ button {
   min-height: 0;
   overflow: hidden;
   color: $ink;
-  background:
-    radial-gradient(circle at 3% 2%, rgba(67, 183, 239, .16), transparent 28%),
-    radial-gradient(circle at 98% 18%, rgba(42, 195, 172, .11), transparent 25%),
-    $canvas;
+  background: #fff;
   flex-direction: column;
   font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
 }
 
 .drawer-header {
-  position: relative;
-  z-index: 4;
+  /* 顶栏改用门户统一顶栏，这里只保留搜索框给顶栏搜索回写，不再占一条独立头 */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  min-height: 0;
   display: flex;
-  min-height: 92px;
   padding: 18px 26px;
   box-sizing: border-box;
   align-items: center;
@@ -1031,6 +1096,7 @@ button {
 }
 
 .apps-content {
+  position: relative;
   min-width: 0;
   min-height: 0;
   padding: 22px;
@@ -1055,15 +1121,48 @@ button {
   font-size: 13px;
 }
 
-.content-heading > span {
+.content-heading__side {
+  display: flex;
   flex: 0 0 auto;
   margin-left: 20px;
+  align-items: center;
+}
+
+.content-heading__side > span {
   padding: 7px 11px;
   border-radius: 14px;
   color: #075eb5;
   background: #dceefd;
   font-size: 12px;
   font-weight: 700;
+}
+
+/* 抽屉内可见的关闭入口：旧头部视觉隐藏后，鼠标/触屏用户靠它或 seam dock「全部应用」关闭 */
+.drawer-close-floating {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  margin-left: 10px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #29435f;
+  background: #eaf3fb;
+  cursor: pointer;
+  font-size: 16px;
+  transition: background .18s ease, transform .18s ease;
+}
+
+.drawer-close-floating:hover,
+.drawer-close-floating:focus {
+  outline: none;
+  color: #075eb5;
+  background: #dcecf9;
+}
+
+.drawer-close-floating:active {
+  transform: scale(.94);
 }
 
 .apps-grid {
@@ -1724,8 +1823,14 @@ html.legacy-anim .folder-overlay {
     display: none;
   }
 
-  .content-heading > span {
+  .content-heading__side {
     margin-left: 10px;
+  }
+
+  /* 触屏把关闭钮放大到 40px，好点按 */
+  .drawer-close-floating {
+    width: 40px;
+    height: 40px;
   }
 
   .apps-grid {
@@ -1881,12 +1986,21 @@ html.legacy-anim {
   }
 }
 
+.el-drawer__wrapper.all-apps-layer {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: 8 !important;
+}
+
 .all-apps-drawer {
   top: 0 !important;
   height: 100% !important;
   overflow: hidden;
   border-radius: 0;
-  background: #eaf4fc;
+  background: #fff;
   box-shadow: none;
 }
 

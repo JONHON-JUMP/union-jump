@@ -122,6 +122,16 @@ export function assignSubSystemRoleDataScope(data) {
   })
 }
 
+/** 按系统叶子导出角色。workshopCode 空表示系统级叶子 */
+export function exportSubSystemRole(params) {
+  return request({
+    url: '/system/sub-system-role/export-excel',
+    method: 'get',
+    params: params,
+    responseType: 'blob'
+  })
+}
+
 /** 下载外部系统角色导入模板 */
 export function importSubSystemRoleTemplate() {
   return request({

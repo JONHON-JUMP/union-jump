@@ -34,6 +34,18 @@ export function isSubSystemRoleOptionDisabled(item, workshopId, crossWorkshop) {
 }
 
 /**
+ * 找出已选角色里尚未关联外部（无 externalRoleId）的角色名。
+ * 这些角色推送外部必然失败，提交前据此自动放弃「同步外部」只保存 JUMP，
+ * 比让请求打过去再报错友好。
+ */
+export function findUnlinkedRoleNames(roles, roleIds) {
+  const ids = new Set((roleIds || []).map(id => Number(id)))
+  return (roles || [])
+    .filter(item => item && ids.has(Number(item.id)) && !item.externalRoleId)
+    .map(item => item.name || String(item.id))
+}
+
+/**
  * 角色下拉只展示当前车间可选的角色：保留 未打车间（如超管）/ 当前车间 的角色，
  * 其它车间的角色直接隐藏（比置灰占位清爽）。
  * 已被用户选中的其它车间角色保留展示：既能回显名称，也让提交前的车间校验能找到它。

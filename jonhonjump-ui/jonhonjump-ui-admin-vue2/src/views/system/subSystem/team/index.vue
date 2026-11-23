@@ -65,6 +65,10 @@
                        v-hasPermi="['sub-system:team:create']">导入</el-button>
           </el-col>
           <el-col :span="1.5">
+            <el-button type="warning" plain icon="el-icon-download" size="mini" @click="handleExport" :loading="exportLoading"
+                       v-hasPermi="['sub-system:team:list']">导出</el-button>
+          </el-col>
+          <el-col :span="1.5">
             <el-button
               type="danger"
               plain
@@ -85,13 +89,22 @@
           <el-table-column label="车间编号" align="center" prop="workshopCode" width="110" :show-overflow-tooltip="true" />
           <el-table-column label="班组描述" align="center" prop="description" width="200" :show-overflow-tooltip="true" />
           <el-table-column label="班组长" align="center" prop="teamLeaderName" width="120" :show-overflow-tooltip="true" />
+          <el-table-column label="外部关联" align="center" width="100">
+            <template v-slot="scope">
+              <el-tag :type="scope.row.externalRegistered === '1' ? 'success' : 'info'" size="mini">
+                {{ scope.row.externalRegistered === '1' ? '已关联外部' : '未关联' }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="创建时间" align="center" prop="createTime" width="180">
             <template v-slot="scope">
               <span>{{ parseTime(scope.row.createTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" align="center" width="140" fixed="right" class-name="small-padding fixed-width">
+          <el-table-column label="操作" align="center" width="200" fixed="right" class-name="small-padding fixed-width">
             <template v-slot="scope">
+              <el-button size="mini" type="text" icon="el-icon-connection" @click="handleBind(scope.row)"
+                         v-hasPermi="['sub-system:team:update']">关联外部</el-button>
               <el-button size="mini" type="text" icon="el-icon-edit" @click="handleUpdate(scope.row)"
                          v-hasPermi="['sub-system:team:update']">修改</el-button>
               <el-button size="mini" type="text" icon="el-icon-delete" @click="handleDelete(scope.row)"
@@ -138,15 +151,63 @@
         </el-form-item>
         <el-form-item v-if="!form.id" label="同步">
           <el-checkbox v-model="form.syncToExternal">同步新增至业务系统</el-checkbox>
-          <div class="sync-hint">勾选后同步到业务系统，班组编码由接口返回。</div>
+          <div class="sync-hint">默认勾选：同步到业务系统，班组编码由接口返回；未配置班组接口时会报错，可取消勾选只建本地（编码取班组名称）。</div>
         </el-form-item>
         <el-form-item v-else label="同步">
-          <div class="sync-hint is-inline">只改 JUMP，不同步到业务系统。</div>
+          <div class="sync-hint is-inline">只改 JUMP，不同步到业务系统；对方已有班组时用行操作【关联外部】绑定编码。修改车间编号会自动解除外部关联（无人员引用时编码还原为班组名称），需重新【关联外部】。</div>
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
         <el-button type="primary" :loading="submitting" @click="submitForm">确 定</el-button>
         <el-button @click="cancel">取 消</el-button>
+      </div>
+    </el-dialog>
+
+    <!-- 关联外部班组：对方系统已有班组时，选中后把对方编码回写本地，人员推送按编码调组 -->
+    <el-dialog title="关联外部班组" :visible.sync="bindOpen" width="560px" append-to-body
+               :close-on-click-modal="false">
+      <el-form :model="bindForm" label-width="100px">
+        <el-form-item label="班组名称">
+          <el-input :value="bindForm.teamName + (bindForm.bound ? '（已关联 ' + bindForm.boundCode + '）' : '')" disabled />
+        </el-form-item>
+        <el-form-item label="车间编号" required>
+          <el-input
+            v-model="bindForm.workshopCode"
+            placeholder="按该车间叶子的接口绑定查询外部班组"
+            maxlength="50"
+            clearable
+            :disabled="bindLoading"
+          />
+        </el-form-item>
+        <el-form-item label="外部班组">
+          <div style="margin-bottom: 6px">
+            <el-button size="mini" type="primary" plain :loading="bindLoading"
+                       :disabled="!bindForm.workshopCode"
+                       @click="loadExternalTeams">查询外部班组</el-button>
+          </div>
+          <el-select
+            v-model="bindForm.externalTeamCode"
+            filterable
+            clearable
+            :loading="bindLoading"
+            :placeholder="bindLoading ? '正在查询外部班组…' : '选择对应的班组（名称 + 编码）'"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in externalTeams"
+              :key="item.teamCode"
+              :label="item.teamName + '（' + item.teamCode + '）'"
+              :value="item.teamCode"
+            />
+          </el-select>
+          <div v-if="externalTeamTip" class="sync-hint">{{ externalTeamTip }}</div>
+          <div class="sync-hint">保存后对方编码回写本地班组编码，人员同步时按编码调组</div>
+        </el-form-item>
+      </el-form>
+      <div slot="footer" class="dialog-footer">
+        <el-button v-if="bindForm.bound" type="danger" plain :loading="bindSubmitting" @click="submitBind(true)">解除关联</el-button>
+        <el-button type="primary" :loading="bindSubmitting" :disabled="!bindForm.externalTeamCode" @click="submitBind(false)">保存关联</el-button>
+        <el-button @click="bindOpen = false">取 消</el-button>
       </div>
     </el-dialog>
 
@@ -185,6 +246,14 @@
         <el-button @click="upload.open = false">取 消</el-button>
       </div>
     </el-dialog>
+
+    <leaf-export-dialog
+      :visible.sync="exportOpen"
+      title="导出业务班组"
+      :loading="exportLoading"
+      :preset-sub-system-id="selectedClient && selectedClient.id"
+      @confirm="submitExport"
+    />
   </div>
 </template>
 
@@ -197,19 +266,26 @@ import {
   getSubSystemTeam,
   getSubSystemTeamPage,
   getSubSystemTeamUserSimpleList,
+  getExternalTeamList,
+  bindExternalTeam,
   importSubSystemTeamTemplate,
+  exportSubSystemTeam,
   updateSubSystemTeam
 } from '@/api/system/subSystemTeam'
 import { getBaseHeader } from '@/utils/request'
 import subSystemImportGate from '@/utils/subSystemImportGate'
 import { escapeHtml } from '@/utils/escapeHtml'
+import LeafExportDialog from '../components/LeafExportDialog.vue'
 
 export default {
   name: 'SubSystemTeam',
   mixins: [subSystemImportGate],
+  components: { LeafExportDialog },
   data() {
     return {
       loading: false,
+      exportLoading: false,
+      exportOpen: false,
       showSearch: true,
       total: 0,
       teamList: [],
@@ -238,6 +314,20 @@ export default {
       form: {},
       rules: {
         teamName: [{ required: true, message: '班组名称不能为空', trigger: 'blur' }]
+      },
+      // 关联外部班组弹窗
+      bindOpen: false,
+      bindLoading: false,
+      bindSubmitting: false,
+      externalTeams: [],
+      externalTeamTip: '',
+      bindForm: {
+        id: undefined,
+        teamName: '',
+        workshopCode: undefined,
+        externalTeamCode: undefined,
+        bound: false,
+        boundCode: ''
       }
     }
   },
@@ -348,8 +438,8 @@ export default {
         teamName: undefined,
         description: undefined,
         teamLeaderId: undefined,
-        // 新增时默认不同步（与角色新建一致）；勾选后先推外部成功再落本地
-        syncToExternal: false
+        // 默认同步新增至业务系统：先推外部成功、对方编码回写后再落本地；未配置班组接口时取消勾选仅建本地
+        syncToExternal: true
       }
       this.resetForm('form')
     },
@@ -364,6 +454,24 @@ export default {
         this.open = true
         this.title = '添加班组'
       }).catch(() => {})
+    },
+    handleExport() {
+      this.exportOpen = true
+    },
+    submitExport(leaf) {
+      const name = (leaf.label || '业务班组').replace(/[\\/:*?"<>|]/g, '_')
+      this.exportLoading = true
+      exportSubSystemTeam({
+        subSystemId: leaf.subSystemId,
+        workshopCode: leaf.workshopCode || ''
+      }).then(response => {
+        this.$download.excel(response, '业务班组-' + name + '.xls')
+        this.exportOpen = false
+      }).catch(() => {
+        // 越权/接口失败由拦截器统一提示；弹窗保留，换叶子或稍后重试
+      }).finally(() => {
+        this.exportLoading = false
+      })
     },
     handleImport() {
       this.ensureSubSystemBoundBeforeAction('导入').then(() => {
@@ -423,6 +531,77 @@ export default {
         this.title = '修改班组'
       }).catch(() => {
         this.$modal.msgError('加载班组信息失败，请重试')
+      })
+    },
+    handleBind(row) {
+      this.externalTeams = []
+      this.externalTeamTip = ''
+      this.bindForm = {
+        id: row.id,
+        teamName: row.teamName,
+        workshopCode: row.workshopCode || undefined,
+        externalTeamCode: undefined,
+        bound: row.externalRegistered === '1',
+        boundCode: row.externalRegistered === '1' ? (row.teamCode || '') : ''
+      }
+      this.bindOpen = true
+    },
+    loadExternalTeams() {
+      if (!this.selectedClient || !this.bindForm.workshopCode) {
+        this.$modal.msgWarning('请先填写车间编号')
+        return
+      }
+      this.bindLoading = true
+      getExternalTeamList({
+        subSystemId: this.selectedClient.id,
+        workshopCode: this.bindForm.workshopCode
+      }).then(res => {
+        this.externalTeams = res.data || []
+        this.externalTeamTip = this.externalTeams.length
+          ? ('共 ' + this.externalTeams.length + ' 个班组，请选择与本地对应的班组')
+          : '该车间没有查到外部班组'
+        // 已关联时默认选中当前编码，便于核对
+        if (this.bindForm.boundCode) {
+          const hit = this.externalTeams.find(item => item.teamCode === this.bindForm.boundCode)
+          if (hit) {
+            this.bindForm.externalTeamCode = hit.teamCode
+          }
+        }
+      }).catch(() => {
+        this.externalTeams = []
+        this.externalTeamTip = '查询外部班组失败'
+      }).finally(() => {
+        this.bindLoading = false
+      })
+    },
+    submitBind(unbind) {
+      if (unbind) {
+        this.$modal.confirm('确认解除该班组与外部班组的关联？无人员引用时编码还原为班组名称，对方编码让出可关联给其他班组；仍有人员引用时编码保留，仅标记为未关联。').then(() => {
+          this.bindSubmitting = true
+          return bindExternalTeam(this.bindForm.id, '')
+        }).then(() => {
+          this.$modal.msgSuccess('已解除关联')
+          this.bindOpen = false
+          this.getList()
+        }).catch(() => {
+        }).finally(() => {
+          this.bindSubmitting = false
+        })
+        return
+      }
+      if (!this.bindForm.externalTeamCode) {
+        this.$modal.msgWarning('请选择外部班组')
+        return
+      }
+      this.bindSubmitting = true
+      bindExternalTeam(this.bindForm.id, this.bindForm.externalTeamCode).then(() => {
+        this.$modal.msgSuccess('已关联外部班组 ' + this.bindForm.externalTeamCode)
+        this.bindOpen = false
+        this.getList()
+      }).catch(() => {
+        // 失败原因（接口未配置、编码冲突等）由请求拦截器统一提示
+      }).finally(() => {
+        this.bindSubmitting = false
       })
     },
     submitForm() {

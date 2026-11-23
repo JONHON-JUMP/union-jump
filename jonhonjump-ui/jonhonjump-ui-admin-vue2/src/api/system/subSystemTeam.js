@@ -56,6 +56,34 @@ export function getSubSystemTeamUserSimpleList(subSystemId) {
   })
 }
 
+/** 查询外部系统已有班组（编码 + 名称），用于【关联外部】选择 */
+export function getExternalTeamList(data) {
+  return request({
+    url: '/system/sub-system-team/external-team-list',
+    method: 'post',
+    data: data
+  })
+}
+
+/** 关联/解除外部班组：externalTeamCode 空 = 解除（编码保留） */
+export function bindExternalTeam(id, externalTeamCode) {
+  return request({
+    url: '/system/sub-system-team/bind-external-team',
+    method: 'put',
+    params: { id, externalTeamCode }
+  })
+}
+
+/** 按系统叶子导出班组。workshopCode 空表示系统级叶子 */
+export function exportSubSystemTeam(params) {
+  return request({
+    url: '/system/sub-system-team/export-excel',
+    method: 'get',
+    params: params,
+    responseType: 'blob'
+  })
+}
+
 /** 下载外部系统班组导入模板 */
 export function importSubSystemTeamTemplate() {
   return request({

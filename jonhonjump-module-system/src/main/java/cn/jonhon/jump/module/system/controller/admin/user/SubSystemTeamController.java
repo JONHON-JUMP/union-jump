@@ -1,5 +1,6 @@
 package cn.jonhon.jump.module.system.controller.admin.user;
 
+import cn.jonhon.jump.framework.apilog.core.annotation.ApiAccessLog;
 import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.excel.core.util.ExcelUtils;
@@ -21,7 +22,9 @@ import javax.validation.Valid;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
+import static cn.jonhon.jump.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
 import static cn.jonhon.jump.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - 外部系统班组")
@@ -40,6 +43,20 @@ public class SubSystemTeamController {
     @PreAuthorize("@ss.hasPermission('sub-system:team:list')")
     public CommonResult<PageResult<SubSystemTeamRespVO>> getSubSystemTeamPage(@Valid SubSystemTeamPageReqVO pageReqVO) {
         return success(subSystemTeamService.getSubSystemTeamPage(pageReqVO));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "按系统叶子导出外部系统班组")
+    @PreAuthorize("@ss.hasPermission('sub-system:team:list')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportExcel(@RequestParam("subSystemId") Long subSystemId,
+                             @RequestParam(value = "workshopCode", required = false) String workshopCode,
+                             HttpServletResponse response) throws IOException {
+        List<SubSystemTeamExportExcelVO> rows = subSystemTeamService
+                .getSubSystemTeamExportList(subSystemId, workshopCode).stream()
+                .map(this::toTeamExcel)
+                .collect(Collectors.toList());
+        ExcelUtils.write(response, "业务班组.xls", "班组", SubSystemTeamExportExcelVO.class, rows);
     }
 
     @GetMapping("/get")
@@ -90,6 +107,27 @@ public class SubSystemTeamController {
         return success(subSystemTeamService.getUserSimpleList(subSystemId));
     }
 
+    @PostMapping("/external-team-list")
+    @Operation(summary = "列出外部系统已有班组（编码 + 名称），用于【关联外部】选择")
+    @PreAuthorize("@ss.hasPermission('sub-system:team:list')")
+    public CommonResult<List<SubSystemTeamExternalRespVO>> getExternalTeamList(
+            @Valid @RequestBody SubSystemTeamExternalQueryReqVO reqVO) {
+        return success(subSystemTeamService.getExternalTeamList(reqVO.getSubSystemId(), reqVO.getWorkshopCode()));
+    }
+
+    @PutMapping("/bind-external-team")
+    @Operation(summary = "关联/解除外部系统班组（对方编码回写本地；传空解除，编码保留）")
+    @Parameters({
+            @Parameter(name = "id", description = "本地班组编号", required = true),
+            @Parameter(name = "externalTeamCode", description = "外部班组编码（空=解除关联）")
+    })
+    @PreAuthorize("@ss.hasPermission('sub-system:team:update')")
+    public CommonResult<Boolean> bindExternalTeam(@RequestParam("id") Long id,
+                                                  @RequestParam(value = "externalTeamCode", required = false) String externalTeamCode) {
+        subSystemTeamService.bindExternalTeam(id, externalTeamCode);
+        return success(true);
+    }
+
     @GetMapping("/get-import-template")
     @Operation(summary = "下载外部系统班组导入模板")
     @PreAuthorize("@ss.hasPermission('sub-system:team:create')")
@@ -125,6 +163,18 @@ public class SubSystemTeamController {
         List<SubSystemTeamImportExcelVO> list = ExcelUtils.read(file, SubSystemTeamImportExcelVO.class);
         return success(subSystemMetaImportService.importTeamList(subSystemId, deptId, list,
                 Boolean.TRUE.equals(updateSupport)));
+    }
+
+    private SubSystemTeamExportExcelVO toTeamExcel(SubSystemTeamRespVO team) {
+        SubSystemTeamExportExcelVO row = new SubSystemTeamExportExcelVO();
+        row.setTeamCode(team.getTeamCode());
+        row.setTeamName(team.getTeamName());
+        row.setWorkshopCode(team.getWorkshopCode());
+        row.setDescription(team.getDescription());
+        row.setTeamLeaderName(team.getTeamLeaderName());
+        row.setExternalRegistered("1".equals(team.getExternalRegistered()) ? "已关联外部" : "未关联");
+        row.setCreateTime(team.getCreateTime());
+        return row;
     }
 
 }

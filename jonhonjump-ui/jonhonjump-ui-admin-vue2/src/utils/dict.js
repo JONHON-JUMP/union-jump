@@ -31,6 +31,8 @@ export const DICT_TYPE = {
   SYSTEM_FAQ_CATEGORY: 'system_faq_category',
   // 挂接业务用户名。value 用 {username}、{workshop} 占位，后续新增规则只加字典
   SUB_SYSTEM_BIZ_USERNAME_PATTERN: 'sub_system_biz_username_pattern',
+  // 已打开菜单上限。标签填 clientId / main / default，键值填正整数；没配的系统默认 8
+  PORTAL_OPEN_MENU_LIMIT: 'portal_open_menu_limit',
 
   // ========== INFRA 模块 ==========
   INFRA_BOOLEAN_STRING: 'infra_boolean_string',

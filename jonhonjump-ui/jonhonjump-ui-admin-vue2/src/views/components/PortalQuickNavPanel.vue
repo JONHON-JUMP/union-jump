@@ -187,7 +187,7 @@ export default {
       quickNavSaving: false,
       currentAppPage: 0,
       appColumns: 6,
-      appRows: 2,
+      appRows: 3,
       pageDirection: 'next',
       touchStartX: 0,
       touchStartY: 0,
@@ -863,7 +863,7 @@ export default {
       else if (width >= 820) columns = 5
       else if (width >= 620) columns = 4
       const rows = this.variant === 'home'
-        ? 2
+        ? 3
         : Math.max(1, Math.min(3, Math.floor((height + 28) / 155)))
       this.appColumns = columns
       this.appRows = rows

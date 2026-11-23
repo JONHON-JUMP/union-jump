@@ -25,4 +25,10 @@ public interface DictTypeConstants {
 
     String SUB_SYSTEM_BIZ_USERNAME_PATTERN = "sub_system_biz_username_pattern"; // 挂接业务用户名生成方式
 
+    /**
+     * 门户已打开菜单上限。字典标签填业务系统编号（统一门户 main，未单配系统用 default），字典键值为正整数。
+     * 某个系统没有对应数据时，前端按 8 个限制。
+     */
+    String PORTAL_OPEN_MENU_LIMIT = "portal_open_menu_limit";
+
 }

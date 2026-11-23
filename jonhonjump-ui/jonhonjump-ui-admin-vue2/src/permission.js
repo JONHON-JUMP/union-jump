@@ -18,6 +18,7 @@ import {
   resolvePortalMenuTitle
 } from '@/utils/portalRoute'
 import { syncPortalIframeView } from '@/utils/portalIframe'
+import { blockIfOpenMenuLimitReached } from '@/utils/openMenuLimit'
 import { loadMenuStyleDefault } from '@/utils/menuIconStyle'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
@@ -320,6 +321,11 @@ function continueNavigation(to, from, next) {
     if (redirectPortalPathToCurrentLeaf(to, next)) {
       return
     }
+    if (blockIfOpenMenuLimitReached(to)) {
+      NProgress.done()
+      next(false)
+      return
+    }
     clearDockOnPortalHome(to, from).then(() => {
       return enforceSystemScope(to, next)
     }).then(scopeHandled => {
@@ -387,6 +393,11 @@ router.beforeEach((to, from, next) => {
 
           const finishNavigation = () => {
             if (redirectPortalPathToCurrentLeaf(to, next)) {
+              return
+            }
+            if (blockIfOpenMenuLimitReached(to)) {
+              NProgress.done()
+              next(false)
               return
             }
             enforceSystemScope(to, next).then(scopeHandled => {

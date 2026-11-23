@@ -9,12 +9,20 @@
     <!-- 对齐 4200 AppMain：router-view 与 iframe-toggle 同时常驻 -->
     <!-- 首页/主系统内容常驻可见：业务页时由绝对定位的 iframe 宿主整块盖住。
          不再 display:none / visibility 切换，避免首页↔业务页切换时闪白。 -->
+    <!-- 已打开的主系统页面叠在一起，切换只改层级，不卸 DOM。
+         keep-alive 再插回去仍会空一帧，看起来就是白闪。 -->
     <div class="app-main__body">
-      <transition :name="routeTransitionName" :mode="routeTransitionMode">
-        <keep-alive :include="cachedViews">
-          <router-view :key="key" />
-        </keep-alive>
-      </transition>
+      <div class="page-stack">
+        <div
+          v-for="page in stackedPages"
+          :key="page.path"
+          class="page-stack__item"
+          :class="{ 'is-front': isFrontPage(page) }"
+          :aria-hidden="!isFrontPage(page)"
+        >
+          <component :is="page.component" v-once />
+        </div>
+      </div>
     </div>
     <!-- 不要用 v-show 切换 iframe 宿主：display:none→block 会让 iframe 白闪一下（Chrome 82 尤其明显）。
          宿主常驻、绝对定位，用 visibility 隐藏；已打开的 iframe 不重建，符合「已打开页面不刷新」。 -->
@@ -33,23 +41,13 @@ import { syncPortalIframeView } from '@/utils/portalIframe'
 export default {
   name: 'AppMain',
   components: { iframeToggle },
+  data() {
+    return {
+      /** 已打开的主系统页面。关掉页签才移除，切换时两页都留在文档里 */
+      stackedPages: []
+    }
+  },
   computed: {
-    cachedViews() {
-      const list = this.$store.state.tagsView.cachedViews
-      // 门户布局没有 TagsView，cachedViews 恒为空 → keep-alive 实际什么都没缓存，
-      // 每次回首页都全量重建快捷导航（低配 82 上数百毫秒，正撞抽屉关闭的黑影淡出）。
-      // 恒定缓存门户首页；其他页面维持现状不缓存，避免多标签内存累积
-      return list.includes('JumpPortalHome') ? list : [...list, 'JumpPortalHome']
-    },
-    key() {
-      return this.$route.path
-    },
-    routeTransitionName() {
-      return ''
-    },
-    routeTransitionMode() {
-      return undefined
-    },
     isPortalIframeRoute() {
       const route = resolvePortalFrameRoute(
         this.$route,
@@ -71,12 +69,48 @@ export default {
       immediate: true,
       handler(route) {
         syncPortalIframeView(this.$store, route)
+        this.ensureStackedPage(route)
       }
+    },
+    '$store.state.tagsView.visitedViews'() {
+      this.pruneStackedPages()
     },
     '$store.state.portal.pathLinkMap': {
       deep: true,
       handler() {
         syncPortalIframeView(this.$store, this.$route)
+      }
+    }
+  },
+  methods: {
+    isFrontPage(page) {
+      const path = this.$route.path
+      if (!page) return false
+      if (page.path === path) return true
+      return (path === '/' || path === '/index') && (page.path === '/' || page.path === '/index')
+    },
+    ensureStackedPage(route) {
+      if (!route || this.isPortalIframeRoute) return
+      const path = route.path
+      if (!path || path === '/404' || path === '*') return
+      if (this.stackedPages.some(page => page.path === path)) return
+      const matched = route.matched || []
+      const leaf = matched[matched.length - 1]
+      const component = leaf && leaf.components && leaf.components.default
+      if (!component || (leaf.children && leaf.children.length)) return
+      this.stackedPages.push({ path, component })
+    },
+    pruneStackedPages() {
+      const open = {}
+      ;(this.$store.state.tagsView.visitedViews || []).forEach(view => {
+        if (view && view.path) open[view.path] = true
+      })
+      open[this.$route.path] = true
+      open['/index'] = true
+      open['/'] = true
+      const next = this.stackedPages.filter(page => open[page.path])
+      if (next.length !== this.stackedPages.length) {
+        this.stackedPages = next
       }
     }
   }
@@ -116,12 +150,38 @@ export default {
   overflow: hidden;
 }
 
+.page-stack {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.page-stack__item {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: auto;
+  background: #fff;
+  z-index: 0;
+  pointer-events: none;
+  /* 非前台页保持已挂载但不参与绘制/交互：visibility 不改布局（滚动位置不丢），
+     且能把页面从 Tab 焦点序里摘掉——pointer-events 拦不住键盘 Tab 焦点进后台页面表单 */
+  visibility: hidden;
+}
+.page-stack__item.is-front {
+  z-index: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
 .app-main__body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   -webkit-overflow-scrolling: touch;
   /* 数据加载把内容撑高时不要触发滚动锚定，避免整页跳动 */
   overflow-anchor: none;

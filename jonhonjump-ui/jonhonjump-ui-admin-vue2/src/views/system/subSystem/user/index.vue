@@ -116,6 +116,10 @@
                          v-hasPermi="['sub-system:user:create']">导入</el-button>
             </el-col>
             <el-col :span="1.5">
+              <el-button type="warning" plain icon="el-icon-download" size="mini" @click="handleExport" :loading="exportLoading"
+                         v-hasPermi="['sub-system:user:list']">导出</el-button>
+            </el-col>
+            <el-col :span="1.5">
               <el-button
                 type="danger"
                 plain
@@ -259,9 +263,9 @@
         <el-form-item label="ERP号">
           <el-input v-model="form.erpNo" maxlength="64" clearable />
         </el-form-item>
-        <el-form-item label="同步业务系统">
+        <el-form-item v-if="form.id" label="同步业务系统">
           <el-checkbox v-model="form.syncAccount">是否更新数据至业务系统</el-checkbox>
-          <div class="form-tip">勾选后同步域账号、刷卡卡号、ERP号和班组（按班组编码调组）。清空班组不会同步删除对方系统的班组关系</div>
+          <div class="form-tip">修改保存后把域账号、刷卡卡号、ERP号、班组推到对方（改人接口，要求对方已有此人；新建请走新增时的「同步注册」）。清空班组不会同步删除对方班组关系</div>
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
@@ -273,7 +277,7 @@
         <template v-if="!form.id">
           <el-form-item label="同步注册">
             <el-checkbox v-model="form.syncToExternal">同步注册到外部系统</el-checkbox>
-            <div class="form-tip">新建后同时在业务系统建人，成功后标记为已关联外部</div>
+            <div class="form-tip">勾选后在对方系统新增人员，并把已填写的域账号、刷卡卡号、ERP号一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
           </el-form-item>
         </template>
         <el-form-item v-if="form.id" label="外部关联">
@@ -371,6 +375,15 @@
       </div>
     </el-dialog>
 
+    <leaf-export-dialog
+      :visible.sync="exportOpen"
+      title="导出业务用户"
+      :loading="exportLoading"
+      :preset-sub-system-id="exportPresetSubSystemId"
+      :preset-workshop-code="queryParams.workshopId || ''"
+      @confirm="submitExport"
+    />
+
     <!-- 关联外部人员：选对方已有人员，或当场调「新增人员」再建 -->
     <el-dialog title="关联外部人员" :visible.sync="bindOpen" width="560px" append-to-body :close-on-click-modal="false">
       <el-form :model="bindForm" label-width="100px">
@@ -437,6 +450,7 @@ import {
   getSubSystemUserPage,
   getSubSystemUserRoleIds,
   importSubSystemUserTemplate,
+  exportSubSystemUser,
   updateSubSystemUser,
   bindExternalEmployee,
   syncSubSystemUserAccount
@@ -452,16 +466,20 @@ import { getUser } from '@/api/system/user'
 import { getBaseHeader } from '@/utils/request'
 import subSystemImportGate from '@/utils/subSystemImportGate'
 import { escapeHtml } from '@/utils/escapeHtml'
-import { subSystemRoleOptionLabel, isSubSystemRoleOptionDisabled, filterSubSystemRoleOptions } from '@/utils/subSystemRoleOption'
+import { subSystemRoleOptionLabel, isSubSystemRoleOptionDisabled, filterSubSystemRoleOptions, findUnlinkedRoleNames } from '@/utils/subSystemRoleOption'
 import dialogDirtyGuard from '@/mixins/dialogDirtyGuard'
 import workshopLeftNav from '../mixins/workshopLeftNav'
+import LeafExportDialog from '../components/LeafExportDialog.vue'
 
 export default {
   name: 'SubSystemUser',
   mixins: [subSystemImportGate, workshopLeftNav, dialogDirtyGuard],
+  components: { LeafExportDialog },
   data() {
     return {
       loading: false,
+      exportLoading: false,
+      exportOpen: false,
       showSearch: true,
       total: 0,
       userList: [],
@@ -565,6 +583,15 @@ export default {
     }
   },
   computed: {
+    exportPresetSubSystemId() {
+      if (this.listSubSystemId != null) {
+        return this.listSubSystemId
+      }
+      if (this.queryParams && this.queryParams.subSystemId != null && this.queryParams.subSystemId !== '') {
+        return this.queryParams.subSystemId
+      }
+      return this.selectedClient && this.selectedClient.id
+    },
     /** 角色下拉只展示当前车间可选的角色（其它车间未选中的隐藏，已选中的保留回显）；勾选跨车间后展示全部 */
     visibleRoleOptions() {
       return filterSubSystemRoleOptions(this.roleOptions, this.roleForm.workshopId, this.roleForm.roleIds,
@@ -957,6 +984,24 @@ export default {
         })
       })
     },
+    handleExport() {
+      this.exportOpen = true
+    },
+    submitExport(leaf) {
+      const name = (leaf.label || '业务用户').replace(/[\\/:*?"<>|]/g, '_')
+      this.exportLoading = true
+      exportSubSystemUser({
+        subSystemId: leaf.subSystemId,
+        workshopCode: leaf.workshopCode || ''
+      }).then(response => {
+        this.$download.excel(response, '业务用户-' + name + '.xls')
+        this.exportOpen = false
+      }).catch(() => {
+        // 越权/接口失败由拦截器统一提示；弹窗保留，换叶子或稍后重试
+      }).finally(() => {
+        this.exportLoading = false
+      })
+    },
     handleImport() {
       this.ensureSubSystemBoundBeforeAction('导入').then(() => {
         this.upload.title = '导入业务系统用户 — ' + (this.selectedClient.name || '')
@@ -1064,7 +1109,11 @@ export default {
         const payload = Object.assign({}, this.form)
         delete payload.hangLeafKey
         const syncToExternal = !!payload.syncToExternal
-        const syncAccount = !!payload.syncAccount
+        // 「同步业务系统」只在修改弹窗出现；新增统一走「同步注册」，注册后按非空字段补推
+        const syncAccount = !isAdd && !!payload.syncAccount
+        // 补推判定用表单值（domainNo 是展示字段，不进 payload；新增表单没有班组）
+        const hasSyncAccount = [this.form.domainNo, this.form.cardNo, this.form.erpNo]
+          .some(value => value != null && String(value).trim() !== '')
         delete payload.apiSubSystemId
         delete payload.syncToExternal
         delete payload.syncAccount
@@ -1142,13 +1191,20 @@ export default {
               this.loadClientList()
               return
             }
-            return pushAccount().then(syncRes => {
+            // 没填任何可同步字段时建人即完成（建人接口本就携带非空字段）
+            if (!hasSyncAccount) {
+              afterSaved('新增成功，已同步注册并关联外部人员')
+              return
+            }
+            // 对方已有账号被跳过建人时，把非空字段补推一次（改人接口）
+            return syncSubSystemUserAccount({ id: savedId }).then(syncRes => {
               const synced = syncRes && syncRes.data && syncRes.data.message
               afterSaved(synced || '新增成功，已同步注册并关联外部人员')
             }).catch(() => {
               this.$modal.msgError('人员已注册。域账号、刷卡卡号、ERP号、班组同步失败')
               this.open = false
               this.getList()
+              this.loadClientList()
             })
           })
         }).catch(() => {
@@ -1264,11 +1320,21 @@ export default {
           return
         }
       }
+      // 所选角色未关联外部时推送必失败：自动放弃「同步外部」只保存 JUMP 分配，
+      // 不让勾选的同步直接撞一次外部报错
+      let syncToExternal = !!this.roleForm.syncToExternal
+      if (syncToExternal) {
+        const unlinked = findUnlinkedRoleNames(this.roleOptions, this.roleForm.roleIds)
+        if (unlinked.length) {
+          syncToExternal = false
+          this.$modal.msgWarning('所选角色中「' + unlinked.join('、') + '」未关联外部，本次不同步外部，仅保存 JUMP 分配')
+        }
+      }
       this.roleSubmitting = true
       assignSubSystemUserRole({
         id: this.roleForm.id,
         roleIds: this.roleForm.roleIds || [],
-        syncToExternal: !!this.roleForm.syncToExternal
+        syncToExternal: syncToExternal
       }).then(res => {
         const data = res.data || {}
         if (data.externalSynced && data.externalSuccess === false) {

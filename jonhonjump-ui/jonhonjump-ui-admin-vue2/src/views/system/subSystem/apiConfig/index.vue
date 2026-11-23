@@ -153,7 +153,7 @@
                 </el-option-group>
               </el-select>
               <div class="form-tip">同一用途只能配置一个接口；设置用途后自动归入对应分组</div>
-              <div class="form-tip" v-if="editApi.purpose === 'create'">用户管理 → 添加用户 → 同步业务系统，将调用本接口</div>
+              <div class="form-tip" v-if="editApi.purpose === 'create'">添加/挂接业务系统用户勾选「同步注册」，或「关联外部」新增外部人员时，将调用本接口</div>
               <div class="form-tip" v-else-if="editApi.purpose === 'assign_role'">花名册 → 分配角色 → 勾选「同步外部」时调用本接口（自动按 查现状→合并角色→原样回写 构造请求体，只改角色不动其他字段）</div>
               <div class="form-tip" v-else-if="editApi.purpose === 'update'">修改人员，也用于同步域账号、刷卡卡号、ERP号。请求参数与本页「修改」一致，含 domainName、cardNo、erpNo</div>
               <div class="form-tip" v-else-if="editApi.purpose === 'role_update'">修改角色接口。页面上的修改只改 JUMP，不会调用本接口</div>

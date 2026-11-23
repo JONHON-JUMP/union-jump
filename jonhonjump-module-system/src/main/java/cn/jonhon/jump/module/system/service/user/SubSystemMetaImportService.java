@@ -161,6 +161,13 @@ public class SubSystemMetaImportService {
                 } else {
                     req.setId(exist.getId());
                     subSystemTeamService.updateSubSystemTeam(req);
+                    // 导入文件就是对方系统现状：编码/车间以行为准，覆盖 update 里
+                    // 「换车间视为解除关联」的保守重置，重新标回已关联外部
+                    SubSystemTeamDO reRegister = new SubSystemTeamDO();
+                    reRegister.setId(exist.getId());
+                    reRegister.setTeamCode(row.getTeamCode().trim());
+                    reRegister.setExternalRegistered("1");
+                    subSystemTeamMapper.updateById(reRegister);
                     resp.getUpdateKeys().add(key);
                 }
             } catch (Exception ex) {

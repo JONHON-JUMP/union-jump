@@ -2,7 +2,7 @@
   <div class="system-chip">
     <span class="status-dot" />
     <span>当前系统：</span>
-    <strong>{{ currentSubsystem }}</strong>
+    <strong :title="currentSubsystem">{{ currentSubsystem }}</strong>
     <el-dropdown trigger="click" placement="bottom-end" @command="handleSubsystemChange" @visible-change="handleDropdownVisible">
       <button class="system-switch" type="button">
         切换
@@ -13,6 +13,7 @@
           v-for="system in subsystemOptions"
           :key="system.value"
           :command="system.value"
+          :title="system.label"
           :class="{ 'is-current': currentSystem === system.value }"
         >
           <span class="system-option">
@@ -37,10 +38,13 @@
             </button>
             <i :class="system.icon" class="system-option__icon" />
             <span class="system-option__copy">
-              <strong>{{ system.label }}</strong>
-              <small>{{ system.description }}</small>
+              <strong :title="system.label">{{ system.label }}</strong>
+              <small :title="system.description">{{ system.description }}</small>
             </span>
-            <i v-if="currentSystem === system.value" class="el-icon-check system-option__check" />
+            <i
+              class="el-icon-check system-option__check"
+              :class="{ 'is-hidden': currentSystem !== system.value }"
+            />
           </span>
         </el-dropdown-item>
       </el-dropdown-menu>
@@ -188,6 +192,7 @@ export default {
 <style lang="scss" scoped>
 .system-chip {
   display: flex;
+  flex: 0 0 auto;
   height: 48px;
   padding: 0 8px 0 15px;
   align-items: center;
@@ -199,7 +204,15 @@ export default {
 }
 
 .system-chip strong {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 22em;
+  overflow: hidden;
   color: #075eb5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 .system-switch {
@@ -234,13 +247,15 @@ export default {
 
 <style lang="scss">
 .system-dropdown {
-  min-width: 280px;
+  width: 420px;
+  min-width: 420px;
   max-height: 70vh;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 8px;
   border: 0;
   border-radius: 14px;
+  box-sizing: border-box;
   box-shadow: 0 12px 28px rgba(41, 81, 117, .16);
 }
 
@@ -249,10 +264,16 @@ html.legacy-anim .system-dropdown {
 }
 
 .system-dropdown .el-dropdown-menu__item {
-  height: auto;
-  padding: 9px 10px;
+  display: flex;
+  width: 100%;
+  height: 52px;
+  padding: 0 10px;
+  align-items: center;
   border-radius: 10px;
   line-height: 1.4;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .system-dropdown .el-dropdown-menu__item:hover {
@@ -267,6 +288,8 @@ html.legacy-anim .system-dropdown {
 
 .system-option {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: center;
 }
 .system-option > * + * {
@@ -325,6 +348,13 @@ html.legacy-anim .system-dropdown {
   flex-direction: column;
 }
 
+.system-option__copy strong,
+.system-option__copy small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .system-option__copy strong {
   color: #183653;
   font-size: 13px;
@@ -337,7 +367,13 @@ html.legacy-anim .system-dropdown {
 }
 
 .system-option__check {
+  flex: 0 0 16px;
+  width: 16px;
   color: #087ce5;
   font-weight: 700;
+}
+
+.system-option__check.is-hidden {
+  visibility: hidden;
 }
 </style>

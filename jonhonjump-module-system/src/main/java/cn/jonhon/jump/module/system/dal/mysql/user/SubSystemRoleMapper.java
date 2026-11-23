@@ -56,6 +56,23 @@ public interface SubSystemRoleMapper extends BaseMapperX<SubSystemRoleDO> {
                 .orderByDesc(SubSystemRoleDO::getId));
     }
 
+    /** 按系统叶子导出：车间编号为空时只取系统级角色，不把其它车间一并带出 */
+    default List<SubSystemRoleDO> selectListByLeaf(Long subSystemId, String workshopCode) {
+        // orderByAsc 未在 LambdaQueryWrapperX 覆写：接进链式会把类型降级为父类，编译不过；
+        // 与 SubSystemUsersMapper.selectListByLeaf 一致，改为对 wrapper 独立调用
+        LambdaQueryWrapperX<SubSystemRoleDO> wrapper = new LambdaQueryWrapperX<SubSystemRoleDO>()
+                .eq(SubSystemRoleDO::getSubSystemId, subSystemId);
+        String code = workshopCode == null ? "" : workshopCode.trim();
+        if (code.isEmpty()) {
+            wrapper.and(w -> w.isNull(SubSystemRoleDO::getWorkshopCode).or().eq(SubSystemRoleDO::getWorkshopCode, ""));
+        } else {
+            wrapper.eq(SubSystemRoleDO::getWorkshopCode, code);
+        }
+        wrapper.orderByAsc(SubSystemRoleDO::getSort);
+        wrapper.orderByDesc(SubSystemRoleDO::getId);
+        return selectList(wrapper);
+    }
+
     default List<SubSystemRoleDO> selectListByIds(Collection<Long> ids) {
         return selectList(SubSystemRoleDO::getId, ids);
     }

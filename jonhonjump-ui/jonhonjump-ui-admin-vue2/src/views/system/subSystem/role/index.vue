@@ -92,6 +92,10 @@
                        v-hasPermi="['sub-system:role:create']">导入</el-button>
           </el-col>
           <el-col :span="1.5">
+            <el-button type="warning" plain icon="el-icon-download" size="mini" @click="handleExport" :loading="exportLoading"
+                       v-hasPermi="['sub-system:role:list']">导出</el-button>
+          </el-col>
+          <el-col :span="1.5">
             <el-button
               type="danger"
               plain
@@ -377,6 +381,15 @@
         <el-button @click="upload.open = false">取 消</el-button>
       </div>
     </el-dialog>
+
+    <leaf-export-dialog
+      :visible.sync="exportOpen"
+      title="导出业务角色"
+      :loading="exportLoading"
+      :preset-sub-system-id="selectedClient && selectedClient.id"
+      :preset-workshop-code="queryParams.workshopCode || ''"
+      @confirm="submitExport"
+    />
   </div>
 </template>
 
@@ -394,6 +407,7 @@ import {
   getSubSystemRoleMenuIds,
   getSubSystemRolePage,
   importSubSystemRoleTemplate,
+  exportSubSystemRole,
   registerSubSystemRole,
   updateSubSystemRole,
   updateSubSystemRoleStatus
@@ -411,14 +425,17 @@ import { getBaseHeader } from '@/utils/request'
 import subSystemImportGate from '@/utils/subSystemImportGate'
 import { escapeHtml } from '@/utils/escapeHtml'
 import workshopLeftNav from '../mixins/workshopLeftNav'
+import LeafExportDialog from '../components/LeafExportDialog.vue'
 
 export default {
   name: 'SubSystemRole',
   mixins: [subSystemImportGate, workshopLeftNav],
-  components: { RoleQuickNavDialog },
+  components: { RoleQuickNavDialog, LeafExportDialog },
   data() {
     return {
       loading: false,
+      exportLoading: false,
+      exportOpen: false,
       submitting: false,
       showSearch: true,
       total: 0,
@@ -627,7 +644,8 @@ export default {
         dataScope: undefined,
         deptCheckStrictly: false,
         menuCheckStrictly: true,
-        syncToExternal: false,
+        // 默认同步注册：新建即在对方建角色（车间编号_角色名称）
+        syncToExternal: true,
         apiSubSystemId: undefined,
         apiLabel: '',
         workshopCode: this.selectedWorkshop ? this.selectedWorkshop.workshopCode : undefined
@@ -685,6 +703,24 @@ export default {
         target.apiSubSystemId = hit.apiSubSystemId
         target.apiLabel = bindingLabel(hit)
       }).catch(() => {})
+    },
+    handleExport() {
+      this.exportOpen = true
+    },
+    submitExport(leaf) {
+      const name = (leaf.label || '业务角色').replace(/[\\/:*?"<>|]/g, '_')
+      this.exportLoading = true
+      exportSubSystemRole({
+        subSystemId: leaf.subSystemId,
+        workshopCode: leaf.workshopCode || ''
+      }).then(response => {
+        this.$download.excel(response, '业务角色-' + name + '.xls')
+        this.exportOpen = false
+      }).catch(() => {
+        // 越权/接口失败由拦截器统一提示；弹窗保留，换叶子或稍后重试
+      }).finally(() => {
+        this.exportLoading = false
+      })
     },
     handleImport() {
       this.ensureSubSystemBoundBeforeAction('导入').then(() => {

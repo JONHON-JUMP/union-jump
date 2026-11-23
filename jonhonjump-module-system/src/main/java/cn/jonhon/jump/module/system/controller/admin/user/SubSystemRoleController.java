@@ -1,6 +1,7 @@
 package cn.jonhon.jump.module.system.controller.admin.user;
 
 import cn.hutool.core.util.StrUtil;
+import cn.jonhon.jump.framework.apilog.core.annotation.ApiAccessLog;
 import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.excel.core.util.ExcelUtils;
@@ -23,7 +24,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import static cn.jonhon.jump.framework.apilog.core.enums.OperateTypeEnum.EXPORT;
 import static cn.jonhon.jump.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - 外部系统角色")
@@ -42,6 +45,20 @@ public class SubSystemRoleController {
     @PreAuthorize("@ss.hasPermission('sub-system:role:list')")
     public CommonResult<PageResult<SubSystemRoleRespVO>> getSubSystemRolePage(@Valid SubSystemRolePageReqVO pageReqVO) {
         return success(subSystemRoleService.getSubSystemRolePage(pageReqVO));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "按系统叶子导出外部系统角色")
+    @PreAuthorize("@ss.hasPermission('sub-system:role:list')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportExcel(@RequestParam("subSystemId") Long subSystemId,
+                             @RequestParam(value = "workshopCode", required = false) String workshopCode,
+                             HttpServletResponse response) throws IOException {
+        List<SubSystemRoleExportExcelVO> rows = subSystemRoleService
+                .getSubSystemRoleExportList(subSystemId, workshopCode).stream()
+                .map(this::toRoleExcel)
+                .collect(Collectors.toList());
+        ExcelUtils.write(response, "业务角色.xls", "角色", SubSystemRoleExportExcelVO.class, rows);
     }
 
     @GetMapping("/get")
@@ -200,6 +217,19 @@ public class SubSystemRoleController {
     ) throws Exception {
         List<SubSystemRoleImportExcelVO> list = ExcelUtils.read(file, SubSystemRoleImportExcelVO.class);
         return success(subSystemMetaImportService.importRoleList(subSystemId, list, Boolean.TRUE.equals(updateSupport)));
+    }
+
+    private SubSystemRoleExportExcelVO toRoleExcel(SubSystemRoleRespVO role) {
+        SubSystemRoleExportExcelVO row = new SubSystemRoleExportExcelVO();
+        row.setName(role.getName());
+        row.setCode(role.getCode());
+        row.setWorkshopCode(role.getWorkshopCode());
+        row.setSort(role.getSort());
+        row.setStatus(role.getStatus() == null ? "" : (role.getStatus() == 0 ? "正常" : "停用"));
+        row.setExternalRegistered(StrUtil.isNotBlank(role.getExternalRoleId()) ? "已关联外部" : "未关联");
+        row.setExternalRoleId(role.getExternalRoleId());
+        row.setCreateTime(role.getCreateTime());
+        return row;
     }
 
 }

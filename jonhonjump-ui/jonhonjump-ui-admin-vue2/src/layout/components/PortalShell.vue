@@ -1,22 +1,15 @@
 <template>
   <div
-    :class="{ 'dock-expanded': dockExpanded, 'in-business': isPortalBusinessRoute, 'no-anim': shellAnimSuppressed, 'dock-animating': dockAnimating }"
+    :class="{ 'dock-expanded': dockExpanded, 'in-business': isPortalBusinessRoute || drawerVisible, 'no-anim': shellAnimSuppressed, 'dock-animating': dockAnimating }"
     class="jump-portal-shell"
     @click="handleShellClick"
   >
     <header class="portal-header" :class="{ 'is-collapsed': headerCollapsed }" @click.stop>
-      <!-- 折叠态：细条顶栏，点击展开回完整顶栏 -->
-      <button v-if="headerCollapsed" class="header-collapsed-bar" type="button"
-              aria-label="展开顶栏" @click="headerCollapsed = false">
-        <img class="collapsed-mark" :src="avicBrandLogo" alt="">
-        <span class="collapsed-title">{{ collapsedHeaderTitle }}</span>
-        <i class="el-icon-arrow-down" />
-      </button>
-      <template v-else>
+      <!-- 折叠不再隐藏功能：完整顶栏常驻渲染，is-collapsed 仅整体缩小（搜索/系统切换/待办/个人信息全部可用） -->
       <button class="brand" type="button" aria-label="返回门户首页" @click="goHome">
         <img class="brand-mark" :src="avicBrandLogo" :alt="avicBrandAlt">
         <span class="brand-copy">
-          <strong>JUMP 中航光电统一制造管理平台</strong>
+          <strong>{{ headerCollapsed ? collapsedHeaderTitle : 'JUMP 中航光电统一制造管理平台' }}</strong>
           <small>JONHON UNIFORM MANUFACTURING PLATFORM</small>
         </span>
       </button>
@@ -25,6 +18,7 @@
         <div class="app-search">
           <i class="el-icon-search" />
           <input
+            ref="headerSearchInput"
             v-model.trim="searchKeyword"
             type="search"
             aria-label="搜索应用"
@@ -82,44 +76,44 @@
             <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </el-dropdown>
-        <button class="round-action" type="button" aria-label="折叠顶栏" title="折叠顶栏，给页面更多空间"
-                @click="headerCollapsed = true">
-          <i class="el-icon-arrow-up" />
+        <button class="round-action" type="button"
+                :aria-label="headerCollapsed ? '展开顶栏' : '折叠顶栏'"
+                :title="headerCollapsed ? '展开顶栏' : '折叠顶栏，给页面更多空间'"
+                @click="headerCollapsed = !headerCollapsed">
+          <i :class="headerCollapsed ? 'el-icon-arrow-down' : 'el-icon-arrow-up'" />
         </button>
       </div>
-      </template>
     </header>
+
+    <portal-dock
+      class="seam-dock"
+      embedded
+      :expanded="true"
+      @all-apps="openAllAppsFromDock"
+      @activate-tab="leaveAllApps"
+    />
 
     <main class="portal-workspace" :class="{ 'is-iframe-host': isPortalIframeRoute }">
       <div class="workspace-content">
         <slot />
       </div>
+      <all-apps-drawer
+        ref="allAppsDrawer"
+        :visible.sync="drawerVisible"
+        :routes="currentSystemSidebarRouters || []"
+        :system-key="currentSystem"
+        :system-label="currentSystemLabel"
+        :quick-nav-menu-ids="quickNavMenuIds"
+        :quick-nav-locked-menu-ids="quickNavLockedMenuIds"
+        :quick-nav-configured="quickNavConfigured"
+        :sub-system-id="currentSubSystemId"
+        :workshop-code="currentWorkshopCode"
+        :menus-loading="allAppsMenusLoading"
+        @open="openAppFromDrawer"
+        @quick-nav-change="handleQuickNavChangeFromDrawer"
+      />
     </main>
 
-    <portal-dock
-      :expanded="dockExpanded"
-      :animate="dockAnimating"
-      collapsible
-      @expand="expandDock"
-      @collapse="collapseDock(false)"
-      @all-apps="openAllAppsFromDock"
-    />
-
-    <all-apps-drawer
-      ref="allAppsDrawer"
-      :visible.sync="drawerVisible"
-      :routes="currentSystemSidebarRouters || []"
-      :system-key="currentSystem"
-      :system-label="currentSystemLabel"
-      :quick-nav-menu-ids="quickNavMenuIds"
-      :quick-nav-locked-menu-ids="quickNavLockedMenuIds"
-      :quick-nav-configured="quickNavConfigured"
-      :sub-system-id="currentSubSystemId"
-      :workshop-code="currentWorkshopCode"
-      :menus-loading="allAppsMenusLoading"
-      @open="openAppFromDrawer"
-      @quick-nav-change="handleQuickNavChangeFromDrawer"
-    />
   </div>
 </template>
 
@@ -143,6 +137,7 @@ import {
 import { rememberQuickNavSignature } from '@/utils/portalQuickNavWatch'
 import { getTodoTaskPage } from '@/api/bpm/task'
 import { checkPermi } from '@/utils/permission'
+import { DICT_TYPE, ensureDictDatas } from '@/utils/dict'
 
 function resolveMenuIconFields(icon, meta = {}) {
   const resolved = resolvePortalMenuIcon(icon, {
@@ -169,7 +164,7 @@ export default {
       // 底栏（首页/全部应用/已打开菜单）默认常驻展开：切页不收起，用户点空白处可手动收起（handleShellClick）
       dockExpanded: true,
       dockAnimating: false,
-      headerCollapsed: false,
+      headerCollapsed: true,
       /** 路由驱动的收起瞬时完成，勿做 padding 过渡（否则进业务页页面闪一下） */
       shellAnimSuppressed: false,
       quickNavMenuIds: [],
@@ -225,6 +220,7 @@ export default {
       return this.authorizedApps.filter(app => `${app.name} ${app.group}`.toLowerCase().includes(keyword))
     },
     showSearchPanel() {
+      if (this.drawerVisible) return false
       return this.searchFocused && Boolean(this.searchKeyword)
     },
     isPortalIframeRoute() {
@@ -247,8 +243,8 @@ export default {
       return path !== '/index' && path !== '/'
     },
     /**
-     * 折叠态顶栏标题：拼上「 - 当前系统名」，用户才知道这个页面属于哪个系统；
-     * 主系统页面/解析不到系统名时保持原标题，展开态固定原标题（与之前一致）
+     * 折叠态顶栏标题：功能已改为「缩小不隐藏」，标题常驻展示；
+     * 子系统页面在标题后拼「 - 当前系统名」，主系统/解析不到系统名时保持原标题
      */
     collapsedHeaderTitle() {
       const base = 'JUMP 中航光电统一制造管理平台'
@@ -295,10 +291,24 @@ export default {
     },
     drawerVisible(visible) {
       if (visible) {
+        // 与其他菜单页一致：顶栏收起，底栏按业务页浮在内容上
+        this.headerCollapsed = true
         this.restoreQuickNavFromCache()
         // 未就绪时立刻走 loading；并探测菜单/角色变更后的 rbac 版本后重拉
         this.$store.dispatch('portal/ensureAllAppsMenusReady').catch(() => {})
+        // 抽屉关闭时会清掉自己的关键词；重开时以顶栏搜索词为准同步一次，
+        // 避免顶栏还挂着旧词、抽屉却显示全量网格（searchKeyword 值未变时 watcher 不会触发）
+        this.$nextTick(() => {
+          if (this.$refs.allAppsDrawer) {
+            this.$refs.allAppsDrawer.openWithKeyword(this.searchKeyword || '')
+          }
+        })
+        return
       }
+    },
+    searchKeyword(value) {
+      if (!this.drawerVisible || !this.$refs.allAppsDrawer) return
+      this.$refs.allAppsDrawer.openWithKeyword(value || '')
     },
     '$route.path'(newPath) {
       // 不再在每次切页时切换 .no-anim（transition:none !important）：
@@ -309,14 +319,13 @@ export default {
       this.resetWorkspaceScroll()
       this.loadTodoCount()
     },
-    // 进入业务菜单（主系统或子系统）自动收起顶栏给页面让空间，回门户首页自动展开；
-    // 折叠条可点击展开、展开态右上角箭头可再收起（停留当前路由时保持用户选择）
-    // immediate：直接在业务页刷新时初始即处于业务路由，也要收起
+    // 顶栏默认就是折叠高度。进业务页保持收起；回首页也不自动拉开。
+    // 只有用户点右上角箭头才会展开，再点一次收回。
     isPortalBusinessRoute: {
       immediate: true,
       handler(inBusiness) {
-        this.headerCollapsed = inBusiness
         if (inBusiness) {
+          this.headerCollapsed = true
           this.suppressShellTransition()
           this.scheduleInitialIframeNudge()
         }
@@ -334,11 +343,19 @@ export default {
     // 路由驱动的收起是瞬时布局变化，浏览器本身会触发子页 resize，不再额外抖动
   },
   mounted() {
+    ensureDictDatas(DICT_TYPE.PORTAL_OPEN_MENU_LIMIT).catch(() => {})
     this._onPortalOpenAllApps = (keyword) => {
+      // 顶栏搜索框是唯一可见的搜索入口：带关键词打开时词先进顶栏，抽屉与顶栏保持一致
+      this.searchKeyword = keyword || ''
       this.drawerVisible = true
       this.$nextTick(() => {
         if (this.$refs.allAppsDrawer) {
           this.$refs.allAppsDrawer.openWithKeyword(keyword || '')
+        }
+        // 焦点给看得见的顶栏搜索框（抽屉自带搜索已随旧头部视觉隐藏，不能聚焦隐形元素）
+        const input = this.$refs.headerSearchInput
+        if (keyword && input && typeof input.focus === 'function') {
+          input.focus()
         }
       })
     }
@@ -583,9 +600,13 @@ export default {
         this.notifyLayoutChanged()
       }
     },
-    /** dock 上的「全部应用」：只开抽屉，不再收起 dock（抽屉是浮层不挡底栏，底栏常驻展开） */
+    /** dock 上的「全部应用」：在内容区打开，顶栏和底栏保持与其他菜单页一致；再点一次关闭 */
     openAllAppsFromDock() {
-      this.drawerVisible = true
+      this.drawerVisible = !this.drawerVisible
+    },
+    /** 从全部应用回到已经打开的菜单：当前页地址不变也要把这一层收掉 */
+    leaveAllApps() {
+      this.drawerVisible = false
     },
     handleSubsystemChange(value) {
       if (value === this.currentSystem) return
@@ -937,16 +958,14 @@ $muted: #5d718c;
 $canvas: #eaf4fc;
 
 .jump-portal-shell {
-  /* dock 为 fixed 悬浮：高 82px + 底边距 18px + 10px 安全缝 = 实占 110px；
-     收起态 24px + 18px + 10px = 52px。
-     这里必须和 ResizeObserver 的测量公式一致：以前写 100/44，观察器随后写回
-     110/52，会在切页后把内容再往下撑 8~10px（表现为闪一下再向下伸展）。 */
-  --dock-space: 110px;
+  /* 首页 / 全部应用 / 已打开菜单已移进顶栏中间，底部不再留底栏占位 */
+  --dock-space: 8px;
   display: flex;
   height: 100vh;
   min-height: 0;
   overflow: hidden;
-  padding: 22px 26px var(--dock-space);
+  /* 上下左右淡蓝缝都收窄 */
+  padding: 4px 8px var(--dock-space);
   box-sizing: border-box;
   flex-direction: column;
   color: $ink;
@@ -964,7 +983,7 @@ $canvas: #eaf4fc;
 }
 
 .jump-portal-shell.dock-expanded {
-  --dock-space: 110px;
+  --dock-space: 8px;
 }
 
 /* 路由驱动收起时瞬时到位，勿做 padding 过渡（进业务页页面闪一下） */
@@ -972,17 +991,16 @@ $canvas: #eaf4fc;
   transition: none !important;
 }
 
-/* 业务页：dock 收起/展开都不改变内容高度（52px），底栏浮在页面之上。
-   用 !important 是为了盖住历史版本可能残留的内联 --dock-space；
-   否则展开底栏时 iframe 视口会缩 58px，Camstar 的表格/滚动条会重排。 */
+/* 底栏已取消。!important 用来盖住历史版本可能残留的内联 --dock-space，
+   避免业务页 iframe 被旧的 52px 占位再撑开一次。 */
 .jump-portal-shell.in-business {
-  --dock-space: 52px !important;
-  padding-bottom: 52px !important;
+  --dock-space: 8px !important;
+  padding-bottom: 8px !important;
 }
 
 .jump-portal-shell.in-business.dock-expanded {
-  --dock-space: 52px !important;
-  padding-bottom: 52px !important;
+  --dock-space: 8px !important;
+  padding-bottom: 8px !important;
 }
 
 button,
@@ -1003,46 +1021,71 @@ button { color: inherit; }
   box-shadow: 0 6px 16px rgba(45, 91, 130, .08);
 }
 
-/* 折叠态：细条顶栏，为业务页面让出空间 */
+/* 顶栏和内容白卡片之间：菜单条白底与顶栏一致，高度保持文字条本身 */
+.seam-dock {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 36px;
+  height: 36px;
+  margin-top: 4px;
+}
+
+/* 折叠态：紧凑顶栏（功能全部保留，仅整体缩小），为业务页面让出空间 */
 .portal-header.is-collapsed {
   min-height: 0;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: 10px;
 }
 
-.header-collapsed-bar {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  border: 0;
-  padding: 2px 6px;
-  background: transparent;
-  cursor: pointer;
+.portal-header.is-collapsed .brand-mark {
+  flex-basis: 28px;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
 }
 
-/* Chrome 82 不支持 flex gap，用 margin 实现等价间距 */
-.header-collapsed-bar > :not(:last-child) {
-  margin-right: 10px;
+.portal-header.is-collapsed .brand-copy strong { font-size: 14px; }
+.portal-header.is-collapsed .brand-copy small { display: none; }
+.portal-header.is-collapsed .header-actions > * + * { margin-left: 6px; }
+
+.portal-header.is-collapsed .app-search {
+  width: clamp(180px, 18vw, 260px);
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+.portal-header.is-collapsed .app-search > i { font-size: 14px; }
+.portal-header.is-collapsed .app-search input { font-size: 13px; }
+.portal-header.is-collapsed .app-search > button { padding: 3px; }
+.portal-header.is-collapsed .search-panel { top: 38px; }
+
+.portal-header.is-collapsed .switch-user-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
-.header-collapsed-bar .collapsed-mark {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
+.portal-header.is-collapsed .round-action,
+.portal-header.is-collapsed .user-entry {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
 }
+.portal-header.is-collapsed .user-entry { font-size: 13px; }
 
-.header-collapsed-bar .collapsed-title {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  color: #25435f;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 系统切换胶囊为子组件 scoped 样式，紧凑态按顶栏等比缩小 */
+.portal-header.is-collapsed ::v-deep .system-chip {
+  height: 32px;
+  padding: 0 6px 0 11px;
+  border-radius: 16px;
+  font-size: 12px;
 }
-
-.header-collapsed-bar .el-icon-arrow-down {
-  margin-left: auto;
-  color: #6b8aa9;
+.portal-header.is-collapsed ::v-deep .system-switch {
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 11px;
 }
 
 .brand {
@@ -1076,7 +1119,7 @@ button { color: inherit; }
 }
 .brand-copy strong { overflow: hidden; font-size: 22px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
 .brand-copy small { margin-top: 3px; color: $muted; font-size: 13px; }
-.header-actions { display: flex; align-items: center; }
+.header-actions { display: flex; flex: 0 0 auto; align-items: center; }
 .header-actions > * + * { margin-left: 10px; }
 .switch-user-btn {
   height: 38px;
@@ -1170,9 +1213,10 @@ button { color: inherit; }
 .notice-badge ::v-deep .el-badge__content { top: 8px; right: 10px; }
 
 .portal-workspace {
+  position: relative;
   display: flex;
   min-height: 0;
-  margin-top: 18px;
+  margin-top: 4px;
   overflow: hidden;
   border-radius: 16px;
   background: rgba(255, 255, 255, .96);
@@ -1194,7 +1238,7 @@ button { color: inherit; }
   /* 页面内容异步撑高时不要触发浏览器滚动锚定，否则会整体往上/下跳 */
   overflow-anchor: none;
   -webkit-overflow-scrolling: touch;
-  scroll-padding-bottom: var(--dock-space, 110px);
+  scroll-padding-bottom: var(--dock-space, 8px);
 }
 .workspace-content > .app-main {
   flex: 1 1 auto;
@@ -1214,7 +1258,7 @@ button { color: inherit; }
 }
 
 @media (max-width: 1080px) {
-  .jump-portal-shell { padding-right: 18px; padding-left: 18px; }
+  .jump-portal-shell { padding-right: 8px; padding-left: 8px; }
   .portal-header { align-items: flex-start; flex-direction: column; }
   .portal-header > * + * { margin-top: 12px; }
   .header-actions { width: 100%; }
@@ -1222,8 +1266,8 @@ button { color: inherit; }
 }
 
 @media (max-width: 820px) {
-  .jump-portal-shell { --dock-space: 102px; padding: 12px 12px var(--dock-space); }
-  .jump-portal-shell.dock-expanded { --dock-space: 102px; }
+  .jump-portal-shell { --dock-space: 8px; padding: 4px 8px var(--dock-space); }
+  .jump-portal-shell.dock-expanded { --dock-space: 8px; }
   .brand-copy strong { font-size: 17px; }
 }
 

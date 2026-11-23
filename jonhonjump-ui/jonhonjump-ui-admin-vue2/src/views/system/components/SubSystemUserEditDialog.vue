@@ -101,8 +101,13 @@
           </el-form-item>
         </el-col>
       </el-row>
-      <el-form-item label="同步业务系统">
+      <el-form-item v-if="isCreateMode" label="同步注册">
+        <el-checkbox v-model="form.syncAccount">同步注册到外部系统</el-checkbox>
+        <div class="form-tip">勾选后在对方系统新增人员，并把已填写的域账号、刷卡卡号、ERP号、班组一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
+      </el-form-item>
+      <el-form-item v-else label="同步业务系统">
         <el-checkbox v-model="form.syncAccount">是否更新数据至业务系统</el-checkbox>
+        <div class="form-tip">保存后先确保对方已有此人（未注册会自动新增，已注册跳过建人），再把域账号、刷卡卡号、ERP号、班组推到对方。清空班组不会同步删除对方班组关系</div>
       </el-form-item>
       <el-form-item label="启用状态" prop="status">
         <el-radio-group v-model="form.status">

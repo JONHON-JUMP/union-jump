@@ -37,6 +37,23 @@ public interface SubSystemTeamMapper extends BaseMapperX<SubSystemTeamDO> {
                 .orderByAsc(SubSystemTeamDO::getTeamCode));
     }
 
+    /** 按系统叶子导出：车间编号为空时只取系统级班组 */
+    default List<SubSystemTeamDO> selectListByLeaf(Long subSystemId, String workshopCode) {
+        // orderByAsc 未在 LambdaQueryWrapperX 覆写：接进链式会把类型降级为父类，编译不过；
+        // 与 SubSystemUsersMapper.selectListByLeaf 一致，改为对 wrapper 独立调用
+        LambdaQueryWrapperX<SubSystemTeamDO> wrapper = new LambdaQueryWrapperX<SubSystemTeamDO>()
+                .eq(SubSystemTeamDO::getSubSystemId, subSystemId);
+        String code = workshopCode == null ? "" : workshopCode.trim();
+        if (code.isEmpty()) {
+            wrapper.and(w -> w.isNull(SubSystemTeamDO::getWorkshopCode).or().eq(SubSystemTeamDO::getWorkshopCode, ""));
+        } else {
+            wrapper.eq(SubSystemTeamDO::getWorkshopCode, code);
+        }
+        wrapper.orderByAsc(SubSystemTeamDO::getTeamCode);
+        wrapper.orderByDesc(SubSystemTeamDO::getId);
+        return selectList(wrapper);
+    }
+
     default List<SubSystemTeamDO> selectListBySubSystemIdAndDeptId(Long subSystemId, Long deptId) {
         return selectList(new LambdaQueryWrapperX<SubSystemTeamDO>()
                 .eq(SubSystemTeamDO::getSubSystemId, subSystemId)

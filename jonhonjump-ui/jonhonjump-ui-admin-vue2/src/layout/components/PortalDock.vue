@@ -1,9 +1,10 @@
 <template>
   <nav
     :class="{
-      collapsed: collapsible && !expanded,
+      collapsed: collapsible && !expanded && !embedded,
       'has-tabs': businessTabs.length,
-      'is-animating': animate
+      'is-animating': animate,
+      'in-seam': embedded
     }"
     class="portal-taskbar"
     :aria-label="expanded ? '门户应用任务栏' : '展开门户应用任务栏'"
@@ -27,10 +28,16 @@
         :tabindex="tabIndex"
         @click="goHome"
       >
-        <i class="el-icon-house" />
         <span>首页</span>
       </button>
 
+      <button class="all-apps" type="button" :tabindex="tabIndex" @click="$emit('all-apps')">
+        <span>全部应用</span>
+      </button>
+
+      <span v-if="businessTabs.length" class="taskbar-divider" />
+
+      <!-- 新打开的菜单排在「全部应用」之后，不插在首页和全部应用中间 -->
       <div v-if="businessTabs.length" ref="tabScroller" class="business-tabs" aria-label="已打开应用">
         <div
           v-for="tab in businessTabs"
@@ -45,7 +52,6 @@
             :title="tab.title"
             @click="activateTab(tab)"
           >
-            <svg-icon :icon-class="tabIcon(tab)" />
             <span>{{ tab.title }}</span>
           </button>
           <button
@@ -60,25 +66,17 @@
         </div>
       </div>
 
-      <div class="fixed-actions">
-        <span v-if="businessTabs.length" class="taskbar-divider" />
-        <button class="all-apps" type="button" :tabindex="tabIndex" @click="$emit('all-apps')">
-          <i class="el-icon-menu" />
-          <span>全部应用</span>
-        </button>
-        <!-- 明确的手动折叠入口：底栏常驻展开后，用户随时可点这里收起 -->
-        <button
-          v-if="collapsible && expanded"
-          class="fold-dock"
-          type="button"
-          :tabindex="tabIndex"
-          aria-label="折叠底部导航栏"
-          title="折叠底部导航栏"
-          @click="$emit('collapse')"
-        >
-          <i class="el-icon-arrow-down" />
-        </button>
-      </div>
+      <button
+        v-if="collapsible && expanded"
+        class="fold-dock"
+        type="button"
+        :tabindex="tabIndex"
+        aria-label="折叠底部导航栏"
+        title="折叠底部导航栏"
+        @click="$emit('collapse')"
+      >
+        <i class="el-icon-arrow-down" />
+      </button>
     </div>
   </nav>
 </template>
@@ -111,6 +109,10 @@ export default {
       default: false
     },
     animate: {
+      type: Boolean,
+      default: false
+    },
+    embedded: {
       type: Boolean,
       default: false
     }
@@ -206,13 +208,27 @@ export default {
       return this.collapsible && !this.expanded ? -1 : 0
     }
   },
+  mounted() {
+    this.observeTabScroller()
+  },
+  updated() {
+    this.observeTabScroller()
+  },
+  beforeDestroy() {
+    if (this._tabResize) {
+      this._tabResize.disconnect()
+      this._tabResize = null
+      this._tabResizeEl = null
+    }
+  },
   watch: {
     '$route.fullPath': {
       immediate: true,
       handler() {
         this.registerCurrentRoute()
-        // 不在每次切页时 scrollIntoView：它会滚动标签条（表现为菜单名称自动缩进），
-        // 还可能连带滚动页面容器，造成“闪一下、页面往下伸”。只在手动展开 dock 时对齐。
+        // 只滚底栏自己的标签条，把当前菜单带进可视区。
+        // 不用 scrollIntoView，否则会连带把页面容器往下撑一下。
+        this.$nextTick(this.scrollActiveTabIntoView)
       }
     },
     expanded(isExpanded) {
@@ -234,14 +250,12 @@ export default {
     isActive(tab) {
       return portalTabsMatch(tab, this.$route)
     },
-    tabIcon(tab) {
-      return (tab.meta && tab.meta.icon) || 'component'
-    },
     activateTab(tab) {
+      // 全部应用盖在内容上时，当前菜单地址没变，也要先收起它，否则点已打开的页签没反应
+      this.$emit('activate-tab', tab)
       if (this.isActive(tab)) {
         return
       }
-      // 底栏常驻展开：点页签切页不再收起（业务页底栏为浮层，不占内容高度）
       this.$router.push(tab.fullPath || tab.path)
     },
     closeTab(tab) {
@@ -262,6 +276,14 @@ export default {
         this.$message.error(typeof err === 'string' ? err : (err.message || '返回首页失败'))
       })
     },
+    observeTabScroller() {
+      const scroller = this.$refs.tabScroller
+      if (!window.ResizeObserver || !scroller || scroller === this._tabResizeEl) return
+      if (this._tabResize) this._tabResize.disconnect()
+      this._tabResize = new ResizeObserver(() => this.scrollActiveTabIntoView())
+      this._tabResize.observe(scroller)
+      this._tabResizeEl = scroller
+    },
     scrollActiveTabIntoView() {
       // 底栏默认收起时，菜单名在隐藏层里。对它们 scrollIntoView 会把整条任务栏撑开再缩回
       if (this.collapsible && !this.expanded) {
@@ -270,13 +292,13 @@ export default {
       const scroller = this.$refs.tabScroller
       if (!scroller) return
       const activeTab = scroller.querySelector('.business-tab.active')
-      if (activeTab && typeof activeTab.scrollIntoView === 'function') {
-        const legacy = document.documentElement.classList.contains('legacy-anim')
-        activeTab.scrollIntoView({
-          behavior: legacy ? 'auto' : 'smooth',
-          block: 'nearest',
-          inline: 'nearest'
-        })
+      if (!activeTab) return
+      const scrollerRect = scroller.getBoundingClientRect()
+      const tabRect = activeTab.getBoundingClientRect()
+      if (tabRect.left < scrollerRect.left) {
+        scroller.scrollLeft -= scrollerRect.left - tabRect.left
+      } else if (tabRect.right > scrollerRect.right) {
+        scroller.scrollLeft += tabRect.right - scrollerRect.right
       }
     }
   }
@@ -288,19 +310,19 @@ $primary: #087ce5;
 
 .portal-taskbar {
   position: fixed;
-  bottom: 18px;
+  bottom: 4px;
   left: 50%;
   z-index: 30;
   display: grid;
   width: max-content;
   max-width: calc(100% - 40px);
-  height: 82px;
-  padding: 8px 10px;
+  height: 40px;
+  padding: 4px 6px;
   box-sizing: border-box;
   place-items: center;
-  border-radius: 18px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, .97);
-  box-shadow: 0 12px 28px rgba(36, 76, 111, .18);
+  box-shadow: 0 8px 18px rgba(36, 76, 111, .16);
   transform: translateX(-50%);
 }
 
@@ -315,11 +337,11 @@ $primary: #087ce5;
 
 .portal-taskbar.collapsed {
   width: 152px;
-  height: 24px;
+  height: 18px;
   padding: 0;
   overflow: hidden;
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 5px 14px rgba(36, 76, 111, .16);
+  border-radius: 10px 10px 0 0;
+  box-shadow: 0 4px 12px rgba(36, 76, 111, .16);
 }
 
 .portal-taskbar.collapsed.has-tabs {
@@ -331,7 +353,7 @@ $primary: #087ce5;
   width: max-content;
   max-width: 100%;
   min-width: 0;
-  height: 66px;
+  height: 32px;
   align-items: center;
   opacity: 1;
   transition: opacity .14s ease .08s;
@@ -362,25 +384,26 @@ $primary: #087ce5;
 }
 
 .fixed-entry,
-.fixed-actions > button {
+.all-apps,
+.fold-dock {
   display: flex;
-  flex: 0 0 64px;
-  width: 64px;
-  height: 66px;
-  padding: 0;
+  flex: 0 0 auto;
+  width: auto;
+  height: 32px;
+  padding: 0 12px;
   align-items: center;
   justify-content: center;
-  border-radius: 13px;
-  flex-direction: column;
+  border-radius: 8px;
+  flex-direction: row;
 }
 
 .fixed-entry:hover,
-.fixed-actions > button:hover:not(.all-apps) {
+.fold-dock:hover {
   outline: none;
   background: #edf5fc;
 }
 .fixed-entry:focus,
-.fixed-actions > button:focus:not(.all-apps) {
+.fold-dock:focus {
   outline: none;
   background: #edf5fc;
 }
@@ -390,64 +413,74 @@ $primary: #087ce5;
   background: $primary;
 }
 
-.fixed-entry i,
-.fixed-actions i {
-  font-size: 23px;
-}
-
 .fixed-entry span,
-.fixed-actions span {
-  margin-top: 4px;
-  font-size: 11px;
+.all-apps span {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 32px;
+  white-space: nowrap;
 }
 
 .business-tabs {
   display: flex;
   width: max-content;
-  max-width: min(720px, calc(100vw - 220px));
+  max-width: min(720px, calc(100vw - 280px));
   min-width: 0;
-  height: 66px;
+  height: 32px;
   padding: 0;
   overflow-x: auto;
   overflow-y: hidden;
   align-items: center;
   flex: 0 1 auto;
-  scrollbar-color: #abc0d3 transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .business-tabs > * + * {
   margin-left: 7px;
 }
 
-.business-tabs::-webkit-scrollbar { height: 4px; }
-.business-tabs::-webkit-scrollbar-thumb { border-radius: 2px; background: #abc0d3; }
+.business-tabs::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* Chrome 82 不认识 :focus-visible，写进同一组会把整条规则丢掉，焦点黑框就去不掉 */
+.portal-taskbar button,
+.portal-taskbar button:focus,
+.portal-taskbar button:active,
+.business-tab-main,
+.business-tab-main:focus,
+.close-tab,
+.close-tab:focus {
+  outline: none !important;
+  box-shadow: none;
+}
 
 .business-tab {
   position: relative;
   display: flex;
-  flex: 0 0 72px;
-  width: 72px;
-  height: 66px;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 160px;
+  height: 32px;
+  padding: 0 4px 0 10px;
   align-items: center;
   justify-content: center;
-  border-radius: 13px;
+  border-radius: 8px;
   color: #536a83;
   background: transparent;
-  transition: color .18s ease, background .18s ease, transform .18s ease;
+  transition: color .18s ease, background .18s ease;
 }
 
 .business-tab-main {
   display: flex;
-  width: 100%;
+  width: auto;
+  min-width: 0;
   height: 100%;
-  padding: 0 4px;
+  padding: 0;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 13px;
+  border-radius: 8px;
   color: inherit !important;
   background: transparent !important;
-  flex-direction: column;
+  flex-direction: row;
   cursor: pointer;
   font: inherit;
 }
@@ -470,44 +503,36 @@ $primary: #087ce5;
   color: #fff !important;
 }
 
-.business-tab .svg-icon {
-  flex: 0 0 23px;
-  width: 23px;
-  height: 23px;
-  color: inherit;
-  fill: currentColor;
-}
-
 .business-tab-main > span {
-  width: 100%;
-  margin: 5px 0 0;
+  max-width: 120px;
+  margin: 0;
   overflow: hidden;
   color: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 15px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 32px;
   text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .close-tab {
-  position: absolute;
-  top: 2px;
-  right: 2px;
+  position: static;
   z-index: 2;
   display: grid;
-  width: 22px;
-  height: 22px;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
   padding: 0;
   place-items: center;
   border: 0;
   border-radius: 50%;
   color: #61778e;
-  background: #dce8f2;
+  background: transparent;
   font-size: 12px;
   cursor: pointer;
-  opacity: 0;
+  opacity: .72;
   transition: opacity .16s ease, color .16s ease, background .16s ease;
 }
 .close-tab i {
@@ -518,49 +543,40 @@ $primary: #087ce5;
 .business-tab:hover .close-tab,
 .business-tab.active .close-tab { opacity: 1; }
 .business-tab:focus .close-tab { opacity: 1; }
-.business-tab.active .close-tab { color: #075eb5; background: rgba(255, 255, 255, .88); }
+.business-tab.active .close-tab { color: #fff; background: transparent; }
 .close-tab:hover {
   color: #fff;
   background: #e5484d;
 }
 
-.fixed-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-}
-.fixed-actions > * + * {
-  margin-left: 7px;
-}
-
-.fixed-actions .all-apps {
+.all-apps {
   color: #fff;
   background: #17263a;
 }
-.fixed-actions .all-apps:hover,
-.fixed-actions .all-apps:focus {
+.all-apps:hover,
+.all-apps:focus {
   color: #fff;
   background: #243447;
 }
 
-/* 折叠箭头：窄于功能按钮的图标按钮，hover 态沿用 .fixed-actions > button 通用规则 */
-.fixed-actions .fold-dock {
-  flex: 0 0 34px;
-  width: 34px;
+.fold-dock {
+  flex: 0 0 28px;
+  width: 28px;
+  padding: 0;
   color: #5d6f83;
 }
-.fixed-actions .fold-dock i {
-  font-size: 16px;
+.fold-dock i {
+  font-size: 14px;
 }
-.fixed-actions .fold-dock:hover,
-.fixed-actions .fold-dock:focus {
+.fold-dock:hover,
+.fold-dock:focus {
   color: $primary;
 }
 
 .taskbar-divider {
   width: 1px;
-  height: 42px;
-  margin: 0 3px !important;
+  height: 16px;
+  margin: 0 2px !important;
   background: #d9e4ed;
 }
 
@@ -606,29 +622,18 @@ $primary: #087ce5;
 
 @media (max-width: 720px) {
   .portal-taskbar:not(.collapsed) {
-    bottom: 10px;
-    width: calc(100% - 20px);
+    bottom: 4px;
+    width: calc(100% - 16px);
   }
 
   .portal-taskbar.collapsed,
   .portal-taskbar.collapsed.has-tabs {
-    bottom: 10px;
+    bottom: 4px;
     width: 136px;
   }
 
-  .fixed-entry,
-  .fixed-actions > button {
-    flex-basis: 56px;
-    width: 56px;
-  }
-
   .business-tabs {
-    max-width: calc(100vw - 160px);
-  }
-
-  .business-tab {
-    flex-basis: 64px;
-    width: 64px;
+    max-width: calc(100vw - 220px);
   }
 }
 
@@ -645,5 +650,92 @@ $primary: #087ce5;
    82 上卡顿明显；降级为瞬时展开。子元素 hover 之类的着色过渡不受影响 */
 :root.legacy-anim .portal-taskbar {
   transition: none !important;
+}
+
+/* 放在顶栏和内容之间，白底与顶栏同一套 */
+.portal-taskbar.in-seam {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  height: 36px;
+  padding: 2px 8px;
+  transform: none;
+  place-items: stretch;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .95);
+  box-shadow: 0 6px 16px rgba(45, 91, 130, .08);
+}
+
+.portal-taskbar.in-seam .taskbar-content {
+  width: 100%;
+  max-width: 100%;
+  height: 32px;
+}
+
+.portal-taskbar.in-seam .business-tabs {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  max-width: none;
+  height: 32px;
+}
+
+/* 三类入口分成三种样子：首页浅蓝、全部应用深色、已打开菜单带边框，当前页实心蓝 */
+.portal-taskbar.in-seam .fixed-entry,
+.portal-taskbar.in-seam .all-apps,
+.portal-taskbar.in-seam .business-tab {
+  height: 28px;
+  border-radius: 7px;
+}
+
+.portal-taskbar.in-seam .fixed-entry:not(.active) {
+  color: #075eb5;
+  background: #e7f3fc;
+  box-shadow: inset 0 0 0 1px #9ecaf0;
+}
+
+.portal-taskbar.in-seam .fixed-entry:not(.active):hover,
+.portal-taskbar.in-seam .fixed-entry:not(.active):focus {
+  background: #d7ebfa;
+}
+
+.portal-taskbar.in-seam .fixed-entry span,
+.portal-taskbar.in-seam .all-apps span,
+.portal-taskbar.in-seam .business-tab-main > span {
+  line-height: 28px;
+}
+
+.portal-taskbar.in-seam .all-apps {
+  color: #fff;
+  background: #10233e;
+  box-shadow: none;
+}
+
+.portal-taskbar.in-seam .business-tab {
+  color: #1d3b58;
+  background: #f5f9fc !important;
+  box-shadow: inset 0 0 0 1px #c5d8ea;
+}
+
+.portal-taskbar.in-seam .business-tab:hover,
+.portal-taskbar.in-seam .business-tab:focus-within {
+  color: #075eb5;
+  background: #e7f3fc !important;
+  box-shadow: inset 0 0 0 1px #9ecaf0;
+}
+
+.portal-taskbar.in-seam .business-tab.active {
+  color: #fff !important;
+  background: #087ce5 !important;
+  box-shadow: none;
+}
+
+.portal-taskbar.in-seam .taskbar-divider {
+  height: 18px;
+  background: #b7cbe0;
 }
 </style>
