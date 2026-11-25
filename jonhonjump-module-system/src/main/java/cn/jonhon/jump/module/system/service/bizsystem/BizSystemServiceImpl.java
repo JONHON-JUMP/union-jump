@@ -65,6 +65,11 @@ public class BizSystemServiceImpl implements BizSystemService {
         return bizSystemMapper.selectPage(pageReqVO);
     }
 
+    @Override
+    public List<BizSystemDO> getBizSystemProxyList() {
+        return bizSystemMapper.selectProxyList();
+    }
+
     private void validateExists(Long id) {
         if (id == null || bizSystemMapper.selectById(id) == null) {
             throw exception(BIZ_SYSTEM_NOT_EXISTS);

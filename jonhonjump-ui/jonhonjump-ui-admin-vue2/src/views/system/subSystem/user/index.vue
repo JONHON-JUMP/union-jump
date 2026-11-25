@@ -42,30 +42,14 @@
           class="mb8"
         />
         <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="68px">
-          <el-form-item label="业务系统" prop="subSystemId">
-            <el-select
-              v-model="queryParams.subSystemId"
-              placeholder="请选择业务系统"
-              clearable
-              filterable
-              style="width: 240px"
-            >
-              <el-option
-                v-for="item in clientList"
-                :key="item.id"
-                :label="item.name + ' (' + item.clientId + ')'"
-                :value="item.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item v-if="workshopFilterOptions.length" label="车间" prop="workshopId">
+          <el-form-item label="车间" prop="workshopId">
             <el-select
               v-model="queryParams.workshopId"
-              placeholder="车间筛选"
+              placeholder="请选择车间"
               clearable
               filterable
-              style="width: 200px"
-              @change="handleQuery"
+              style="width: 220px"
+              @change="handleWorkshopFilterChange"
             >
               <el-option
                 v-for="item in workshopFilterOptions"
@@ -75,29 +59,47 @@
               />
             </el-select>
           </el-form-item>
+          <el-form-item label="班组" prop="teamId">
+            <el-select
+              v-model="queryParams.teamId"
+              :placeholder="queryParams.workshopId ? '请选择班组' : '请先选择车间'"
+              :disabled="!queryParams.workshopId"
+              clearable
+              filterable
+              style="width: 220px"
+              @change="handleQuery"
+            >
+              <el-option
+                v-for="item in queryTeamOptions"
+                :key="item.teamCode"
+                :label="item.teamName + ' (' + item.teamCode + ')'"
+                :value="item.teamCode"
+              />
+            </el-select>
+          </el-form-item>
           <el-form-item label="用户名" prop="username">
-            <el-input v-model="queryParams.username" placeholder="请输入用户名" clearable style="width: 240px"
+            <el-input v-model="queryParams.username" placeholder="请输入用户名" clearable style="width: 180px"
                       @keyup.enter.native="handleQuery"/>
           </el-form-item>
           <el-form-item label="用户姓名" prop="nickname">
-            <el-input v-model="queryParams.nickname" placeholder="请输入用户姓名" clearable style="width: 240px"
+            <el-input v-model="queryParams.nickname" placeholder="请输入用户姓名" clearable style="width: 180px"
                       @keyup.enter.native="handleQuery"/>
           </el-form-item>
-          <el-form-item label="班组名称" prop="teamName">
-            <el-input v-model="queryParams.teamName" placeholder="请输入班组名称" clearable style="width: 240px"
-                      @keyup.enter.native="handleQuery"/>
-          </el-form-item>
-          <el-form-item label="JUMP用户" prop="status">
-            <el-select v-model="queryParams.status" placeholder="是否有同名 JUMP 用户" clearable style="width: 180px">
-              <el-option label="无" value="unlinked" />
-              <el-option label="有" value="0" />
-              <el-option label="有（禁用）" value="1" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="外部关联" prop="employeeRegistered">
-            <el-select v-model="queryParams.employeeRegistered" placeholder="请选择" clearable style="width: 130px">
-              <el-option label="未关联" value="0" />
-              <el-option label="已关联外部" value="1" />
+          <el-form-item label="角色" prop="roleId">
+            <el-select
+              v-model="queryParams.roleId"
+              placeholder="请选择角色"
+              clearable
+              filterable
+              style="width: 220px"
+              @change="handleQuery"
+            >
+              <el-option
+                v-for="item in roleOptions"
+                :key="item.id"
+                :label="item.name"
+                :value="item.id"
+              />
             </el-select>
           </el-form-item>
           <el-form-item>
@@ -492,6 +494,7 @@ export default {
       roleOptions: [],
       postOptions: [],
       teamOptions: [],
+      queryTeamList: [],
       hangableTree: [],
       hangPath: [],
       hangCascaderProps: {
@@ -525,9 +528,8 @@ export default {
         mainUserId: undefined,
         workshopId: undefined,
         nickname: undefined,
-        teamName: undefined,
-        status: undefined,
-        employeeRegistered: undefined
+        teamId: undefined,
+        roleId: undefined
       },
       registerApis: [],
       bindOpen: false,
@@ -596,6 +598,13 @@ export default {
     visibleRoleOptions() {
       return filterSubSystemRoleOptions(this.roleOptions, this.roleForm.workshopId, this.roleForm.roleIds,
         !!this.roleForm.crossWorkshop)
+    },
+    queryTeamOptions() {
+      const code = this.queryParams && this.queryParams.workshopId
+      if (!code) {
+        return []
+      }
+      return (this.queryTeamList || []).filter(item => item.workshopCode === code)
     },
     filteredClientList() {
       const keyword = (this.clientKeyword || '').trim().toLowerCase()
@@ -746,9 +755,8 @@ export default {
       this.queryParams.workshopId = item.workshopCode
       this.queryParams.username = undefined
       this.queryParams.nickname = undefined
-      this.queryParams.teamName = undefined
-      this.queryParams.status = undefined
-      this.queryParams.employeeRegistered = undefined
+      this.queryParams.teamId = undefined
+      this.queryParams.roleId = undefined
       this.queryParams.pageNo = 1
       this.listSubSystemId = item.subSystemId
       this.getList()
@@ -868,14 +876,33 @@ export default {
       this.queryParams.workshopId = options.workshopId || undefined
       this.queryParams.username = undefined
       this.queryParams.nickname = undefined
-      this.queryParams.teamName = undefined
-      this.queryParams.status = undefined
-      this.queryParams.employeeRegistered = undefined
+      this.queryParams.teamId = undefined
+      this.queryParams.roleId = undefined
       this.queryParams.pageNo = 1
       this.listSubSystemId = item.id
+      this.loadQueryTeams(item.id)
+      this.loadSubOptions(item.id)
       if (options.skipGetList !== true) {
         this.getList()
       }
+    },
+    loadQueryTeams(subSystemId) {
+      if (!subSystemId) {
+        this.queryTeamList = []
+        return
+      }
+      getSubSystemTeamSimpleList(subSystemId).then(res => {
+        if (!this.selectedClient || this.selectedClient.id !== subSystemId) {
+          return
+        }
+        this.queryTeamList = res.data || []
+      }).catch(() => {
+        this.queryTeamList = []
+      })
+    },
+    handleWorkshopFilterChange() {
+      this.queryParams.teamId = undefined
+      this.handleQuery()
     },
     getList() {
       const seq = (this._listSeq = (this._listSeq || 0) + 1)
@@ -905,9 +932,12 @@ export default {
       })
     },
     handleQuery() {
-      this.listSubSystemId = null
-      if (this.queryParams.subSystemId == null || this.queryParams.subSystemId === '') {
+      if (this.selectedClient) {
+        this.queryParams.subSystemId = this.selectedClient.id
+        this.listSubSystemId = this.selectedClient.id
+      } else if (this.queryParams.subSystemId == null || this.queryParams.subSystemId === '') {
         this.queryParams.subSystemId = undefined
+        this.listSubSystemId = null
       }
       this.queryParams.pageNo = 1
       this.getList()

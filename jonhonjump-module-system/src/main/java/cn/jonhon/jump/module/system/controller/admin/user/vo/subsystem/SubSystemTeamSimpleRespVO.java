@@ -16,4 +16,7 @@ public class SubSystemTeamSimpleRespVO {
     @Schema(description = "班组名称")
     private String teamName;
 
+    @Schema(description = "车间编号")
+    private String workshopCode;
+
 }

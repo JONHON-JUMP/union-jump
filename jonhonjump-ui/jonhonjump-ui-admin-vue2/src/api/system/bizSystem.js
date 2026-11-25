@@ -1,5 +1,12 @@
 import request from '@/utils/request'
 
+export function listBizProxyMap() {
+  return request({
+    url: '/system/biz-system/proxy-map',
+    method: 'get'
+  })
+}
+
 export function listBizSystem(query) {
   return request({
     url: '/system/biz-system/page',

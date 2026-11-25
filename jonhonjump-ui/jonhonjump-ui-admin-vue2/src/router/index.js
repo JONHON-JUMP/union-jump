@@ -29,6 +29,13 @@ Vue.use(Router)
 
 // 公共路由
 export const constantRoutes = [
+  ...(process.env.NODE_ENV === 'development' ? [{
+    path: '/preview/biz-user',
+    component: (resolve) => require(['@/views/system/subSystem/user/index'], resolve),
+    name: 'PreviewBizUser',
+    hidden: true,
+    meta: { title: '业务用户管理', publicPage: true }
+  }] : []),
   {
     path: '/process-card',
     component: (resolve) => require(['@/views/mes/process/card/index'], resolve),

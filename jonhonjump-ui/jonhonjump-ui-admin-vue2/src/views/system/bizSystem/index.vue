@@ -90,6 +90,7 @@
         </el-form-item>
         <el-form-item label="nginx映射端口" prop="nginxPort">
           <el-input-number v-model="form.nginxPort" :min="1" :max="65535" controls-position="right"/>
+          <div class="form-item-tip">选填。菜单里出现上面的 IP 和端口时，打开 iframe 改走当前门户主机的这个端口。同一系统有多台服务器就各加一行。</div>
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
@@ -220,3 +221,12 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.form-item-tip {
+  margin-top: 4px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
+}
+</style>

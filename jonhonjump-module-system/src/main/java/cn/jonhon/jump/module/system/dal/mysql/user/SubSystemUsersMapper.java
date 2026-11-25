@@ -153,15 +153,17 @@ public interface SubSystemUsersMapper extends BaseMapperX<SubSystemUsersDO> {
     }
 
     default PageResult<SubSystemUsersDO> selectPage(SubSystemUsersPageReqVO reqVO, Collection<String> teamCodes,
+                                                    Collection<Long> userIds,
                                                     Collection<Long> allowedSubSystemIds) {
         LambdaQueryWrapperX<SubSystemUsersDO> wrapper = new LambdaQueryWrapperX<SubSystemUsersDO>()
                 .eqIfPresent(SubSystemUsersDO::getSubSystemId, reqVO.getSubSystemId())
                 .inIfPresent(SubSystemUsersDO::getSubSystemId, allowedSubSystemIds)
+                .inIfPresent(SubSystemUsersDO::getId, userIds)
                 .eqIfPresent(SubSystemUsersDO::getMainUserId, reqVO.getMainUserId())
                 .eqIfPresent(SubSystemUsersDO::getEmployeeRegistered, reqVO.getEmployeeRegistered())
                 .likeIfPresent(SubSystemUsersDO::getUsername, reqVO.getUsername())
                 .likeIfPresent(SubSystemUsersDO::getNickname, reqVO.getNickname())
-                .likeIfPresent(SubSystemUsersDO::getWorkshopId, reqVO.getWorkshopId())
+                .eqIfPresent(SubSystemUsersDO::getWorkshopId, reqVO.getWorkshopId())
                 .inIfPresent(SubSystemUsersDO::getTeamId, teamCodes)
                 .betweenIfPresent(SubSystemUsersDO::getCreateTime, reqVO.getCreateTime())
                 .orderByDesc(SubSystemUsersDO::getId);

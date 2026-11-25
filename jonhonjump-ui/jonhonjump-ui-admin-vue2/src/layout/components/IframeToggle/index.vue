@@ -113,7 +113,8 @@ export default {
         portalTabsMatch(this.$route, item)
       )
       if (fromView && fromView.meta && fromView.meta.link) {
-        return unwrapDirectHttpIframeLink(fromView.meta.link) || fromView.meta.link
+        const raw = unwrapDirectHttpIframeLink(fromView.meta.link) || fromView.meta.link
+        return normalizeSubsystemIframeLink(raw, this.routeClientId)
       }
       const resolved = resolvePortalFrameRoute(
         this.$route,
@@ -122,7 +123,8 @@ export default {
       )
       const link = resolved && resolved.meta && resolved.meta.link
       if (link) {
-        return unwrapDirectHttpIframeLink(link) || link
+        const raw = unwrapDirectHttpIframeLink(link) || link
+        return normalizeSubsystemIframeLink(raw, this.routeClientId)
       }
       const clientId = this.routeClientId
       if (clientId) {
@@ -131,7 +133,7 @@ export default {
           .replace(/\/index$/, '')
         const asHttp = slashIpPortRestToHttp(rest.replace(/:/g, '/'))
         if (asHttp) {
-          return asHttp
+          return normalizeSubsystemIframeLink(asHttp, clientId)
         }
       }
       return ''
@@ -335,9 +337,6 @@ export default {
     normalizeLink(item) {
       const raw = (item && item.meta && item.meta.link) || ''
       const unwrapped = unwrapDirectHttpIframeLink(raw) || raw
-      if (this.isDirectExternalLink(unwrapped)) {
-        return unwrapped
-      }
       const clientId = parsePortalClientId(item && item.path) || this.routeClientId
       return normalizeSubsystemIframeLink(unwrapped, clientId)
     },

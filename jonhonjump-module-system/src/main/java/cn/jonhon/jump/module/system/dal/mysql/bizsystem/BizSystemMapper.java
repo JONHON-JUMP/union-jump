@@ -7,6 +7,8 @@ import cn.jonhon.jump.module.system.controller.admin.bizsystem.vo.BizSystemPageR
 import cn.jonhon.jump.module.system.dal.dataobject.bizsystem.BizSystemDO;
 import org.apache.ibatis.annotations.Mapper;
 
+import java.util.List;
+
 @Mapper
 public interface BizSystemMapper extends BaseMapperX<BizSystemDO> {
 
@@ -24,6 +26,16 @@ public interface BizSystemMapper extends BaseMapperX<BizSystemDO> {
         return selectOne(new LambdaQueryWrapperX<BizSystemDO>()
                 .eq(BizSystemDO::getIp, ip)
                 .eq(BizSystemDO::getPort, port));
+    }
+
+    /** 已填写源站和 nginx 端口的明细，供门户把源站地址改写到映射端口 */
+    default List<BizSystemDO> selectProxyList() {
+        return selectList(new LambdaQueryWrapperX<BizSystemDO>()
+                .isNotNull(BizSystemDO::getIp)
+                .isNotNull(BizSystemDO::getPort)
+                .isNotNull(BizSystemDO::getNginxPort)
+                .orderByAsc(BizSystemDO::getSortNo)
+                .orderByAsc(BizSystemDO::getId));
     }
 
 }

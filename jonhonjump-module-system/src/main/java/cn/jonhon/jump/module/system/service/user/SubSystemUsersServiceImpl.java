@@ -183,7 +183,9 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
             return new PageResult<>(Collections.emptyList(), 0L);
         }
         Collection<String> teamCodes = null;
-        if (StrUtil.isNotBlank(pageReqVO.getTeamName())) {
+        if (StrUtil.isNotBlank(pageReqVO.getTeamId())) {
+            teamCodes = Collections.singletonList(pageReqVO.getTeamId().trim());
+        } else if (StrUtil.isNotBlank(pageReqVO.getTeamName())) {
             List<SubSystemTeamDO> teams = pageReqVO.getSubSystemId() != null
                     ? subSystemTeamMapper.selectListBySubSystemIdAndTeamNameLike(
                             pageReqVO.getSubSystemId(), pageReqVO.getTeamName())
@@ -193,7 +195,15 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
                 return new PageResult<>(Collections.emptyList(), 0L);
             }
         }
-        PageResult<SubSystemUsersDO> pageResult = subSystemUsersMapper.selectPage(pageReqVO, teamCodes, allowedSubSystemIds);
+        Collection<Long> userIds = null;
+        if (pageReqVO.getRoleId() != null) {
+            userIds = convertList(subSystemUserRoleMapper.selectListByRoleId(pageReqVO.getRoleId()),
+                    SubSystemUserRoleDO::getUserId);
+            if (CollUtil.isEmpty(userIds)) {
+                return new PageResult<>(Collections.emptyList(), 0L);
+            }
+        }
+        PageResult<SubSystemUsersDO> pageResult = subSystemUsersMapper.selectPage(pageReqVO, teamCodes, userIds, allowedSubSystemIds);
         return new PageResult<>(buildRespList(pageResult.getList()), pageResult.getTotal());
     }
 

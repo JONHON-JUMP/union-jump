@@ -27,6 +27,12 @@ public class SubSystemUsersPageReqVO extends PageParam {
     @Schema(description = "车间编号", example = "WS01")
     private String workshopId;
 
+    @Schema(description = "班组编码", example = "T001")
+    private String teamId;
+
+    @Schema(description = "角色编号。用户拥有该角色即命中", example = "1")
+    private Long roleId;
+
     @Schema(description = "班组名称", example = "一车间甲班")
     private String teamName;
 

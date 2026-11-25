@@ -4,6 +4,7 @@ import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.common.util.object.BeanUtils;
 import cn.jonhon.jump.module.system.controller.admin.bizsystem.vo.BizSystemPageReqVO;
+import cn.jonhon.jump.module.system.controller.admin.bizsystem.vo.BizSystemProxyRespVO;
 import cn.jonhon.jump.module.system.controller.admin.bizsystem.vo.BizSystemRespVO;
 import cn.jonhon.jump.module.system.controller.admin.bizsystem.vo.BizSystemSaveReqVO;
 import cn.jonhon.jump.module.system.dal.dataobject.bizsystem.BizSystemDO;
@@ -76,6 +77,12 @@ public class BizSystemController {
     public CommonResult<PageResult<BizSystemRespVO>> getBizSystemPage(@Valid BizSystemPageReqVO pageReqVO) {
         PageResult<BizSystemDO> page = bizSystemService.getBizSystemPage(pageReqVO);
         return success(BeanUtils.toBean(page, BizSystemRespVO.class));
+    }
+
+    @GetMapping("/proxy-map")
+    @Operation(summary = "源站地址到 nginx 端口")
+    public CommonResult<List<BizSystemProxyRespVO>> getBizSystemProxyMap() {
+        return success(BeanUtils.toBean(bizSystemService.getBizSystemProxyList(), BizSystemProxyRespVO.class));
     }
 
 }

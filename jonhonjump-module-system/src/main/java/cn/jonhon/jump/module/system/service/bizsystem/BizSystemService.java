@@ -22,4 +22,6 @@ public interface BizSystemService {
 
     PageResult<BizSystemDO> getBizSystemPage(BizSystemPageReqVO pageReqVO);
 
+    List<BizSystemDO> getBizSystemProxyList();
+
 }
