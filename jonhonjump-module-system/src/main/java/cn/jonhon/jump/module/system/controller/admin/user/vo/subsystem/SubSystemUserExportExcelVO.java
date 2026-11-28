@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 @Data
 public class SubSystemUserExportExcelVO {
 
-    @ExcelProperty("用户名")
+    @ExcelProperty("用户账号")
     private String username;
 
     @ExcelProperty("用户姓名")

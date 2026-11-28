@@ -35,7 +35,7 @@
       <el-col :span="20" :xs="24" v-loading="clientsLoading">
         <el-alert
           v-if="showSubSystemBindHint"
-          title="请先在左侧选择已登记的业务系统；关联系统信息后，才可新增/导入该系统下的班组"
+          title="请先在左侧选择已登记的业务系统；关联系统信息后，才可新增该系统下的班组"
           type="warning"
           :closable="false"
           show-icon
@@ -61,10 +61,6 @@
                        v-hasPermi="['sub-system:team:create']">新增</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="info" plain icon="el-icon-upload2" size="mini" @click="handleImport"
-                       v-hasPermi="['sub-system:team:create']">导入</el-button>
-          </el-col>
-          <el-col :span="1.5">
             <el-button type="warning" plain icon="el-icon-download" size="mini" @click="handleExport" :loading="exportLoading"
                        v-hasPermi="['sub-system:team:list']">导出</el-button>
           </el-col>
@@ -76,14 +72,13 @@
               size="mini"
               :disabled="checkedIds.length === 0"
               @click="handleDeleteBatch"
-              v-hasPermi="['sub-system:team:delete']"
+              v-if="isSuperAdmin"
             >批量删除</el-button>
           </el-col>
           <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
         </el-row>
         <el-table v-loading="loading" :data="teamList" @selection-change="handleRowCheckboxChange">
-          <el-table-column type="selection" width="55" fixed="left"/>
-          <el-table-column label="编号" align="center" prop="id" width="80" fixed="left" />
+          <el-table-column v-if="isSuperAdmin" type="selection" width="55" fixed="left"/>
           <el-table-column label="班组编码" align="center" prop="teamCode" width="150" :show-overflow-tooltip="true" />
           <el-table-column label="班组名称" align="center" prop="teamName" width="150" :show-overflow-tooltip="true" />
           <el-table-column label="车间编号" align="center" prop="workshopCode" width="110" :show-overflow-tooltip="true" />
@@ -332,6 +327,10 @@ export default {
     }
   },
   computed: {
+    isSuperAdmin() {
+      const roles = (this.$store.getters && this.$store.getters.roles) || []
+      return roles.includes('super_admin')
+    },
     uploadAction() {
       const subSystemId = this.selectedClient && this.selectedClient.id
       const update = this.upload.updateSupport ? 'true' : 'false'
@@ -618,13 +617,26 @@ export default {
           delete payload.teamCode
         }
         const request = payload.id ? updateSubSystemTeam : createSubSystemTeam
-        request(payload).then(() => {
-          this.$modal.msgSuccess(this.form.id ? '修改成功' : '新增成功')
+        request(payload).then(res => {
+          const warn = !payload.id && res && res.msg
+          if (warn) {
+            this.$message({
+              type: 'warning',
+              message: warn,
+              duration: 8000,
+              showClose: true
+            })
+          } else if (!payload.id && payload.syncToExternal) {
+            this.$modal.msgSuccess('新增成功，已同步到业务系统')
+          } else {
+            this.$modal.msgSuccess(this.form.id ? '修改成功' : '新增成功')
+          }
           this.open = false
           this.getList()
           this.loadClientList()
-        }).catch(() => {
-          // 具体原因已由请求拦截器提示，不再叠加通用 toast
+        }).catch(err => {
+          const detail = err && err.message && err.message !== 'error' ? ('：' + err.message) : ''
+          this.$modal.msgError((payload.id ? '修改失败' : '新增失败') + detail)
         }).finally(() => {
           this.submitting = false
         })

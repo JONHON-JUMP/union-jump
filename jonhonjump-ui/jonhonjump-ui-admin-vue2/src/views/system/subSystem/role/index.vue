@@ -88,10 +88,6 @@
                        v-hasPermi="['sub-system:role:create']">新增</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="info" plain icon="el-icon-upload2" size="mini" @click="handleImport"
-                       v-hasPermi="['sub-system:role:create']">导入</el-button>
-          </el-col>
-          <el-col :span="1.5">
             <el-button type="warning" plain icon="el-icon-download" size="mini" @click="handleExport" :loading="exportLoading"
                        v-hasPermi="['sub-system:role:list']">导出</el-button>
           </el-col>
@@ -103,14 +99,14 @@
               size="mini"
               :disabled="checkedIds.length === 0"
               @click="handleDeleteBatch"
-              v-hasPermi="['sub-system:role:delete']"
+              v-if="isSuperAdmin"
             >批量删除</el-button>
           </el-col>
           <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
         </el-row>
 
         <el-table v-loading="loading" :data="roleList" @selection-change="handleRowCheckboxChange">
-          <el-table-column type="selection" width="55" fixed="left" />
+          <el-table-column v-if="isSuperAdmin" type="selection" width="55" fixed="left" />
           <el-table-column label="角色编号" prop="id" width="120" fixed="left" />
           <el-table-column label="角色名称" prop="name" :show-overflow-tooltip="true" width="150" fixed="left" />
           <el-table-column label="角色标识" prop="code" :show-overflow-tooltip="true" width="150" />
@@ -209,19 +205,12 @@
             clearable
             @change="refreshRoleCreateBinding"
           />
-          <div class="form-tip">写在角色自身。开了车间维度时，同步注册才必须选择叶子</div>
         </el-form-item>
         <template v-if="!form.id">
           <el-form-item label="同步注册">
             <el-checkbox v-model="form.syncToExternal">同步注册到外部系统</el-checkbox>
-            <div class="form-tip">新建后同时在业务系统建同名角色，成功后自动回存外部角色</div>
           </el-form-item>
-          <div v-if="form.syncToExternal" class="form-tip" style="margin: -8px 0 12px 110px">
-            <div>对方系统角色名固定为 车间编号_角色名称</div>
-            <div v-if="syncRoleNamePreview">将同步角色名：<b>{{ syncRoleNamePreview }}</b></div>
-          </div>
         </template>
-        <div v-else class="form-tip" style="margin: 0 0 12px 110px">只修改 JUMP 本地，不同步到业务系统</div>
       </el-form>
       <div slot="footer" class="dialog-footer">
         <el-button type="primary" :loading="submitting" @click="submitForm">确 定</el-button>
@@ -501,6 +490,10 @@ export default {
     }
   },
   computed: {
+    isSuperAdmin() {
+      const roles = (this.$store.getters && this.$store.getters.roles) || []
+      return roles.includes('super_admin')
+    },
     statusDictDatas() {
       return getDictDatas(DICT_TYPE.COMMON_STATUS)
     },
@@ -520,18 +513,6 @@ export default {
       }
       return !!(this.selectedClient && this.selectedClient.workshopScopeEnabled)
         && this.workshopFilterOptions.length > 0
-    },
-    syncRoleNamePreview() {
-      if (!this.form || !this.form.syncToExternal) {
-        return ''
-      }
-      const workshop = (this.form.workshopCode || '').trim()
-      const name = (this.form.name || '').trim()
-      if (!workshop || !name) {
-        return ''
-      }
-      const prefix = workshop + '_'
-      return name.startsWith(prefix) ? name : (prefix + name)
     },
     formRules() {
       if (this.form && this.form.syncToExternal && !this.form.id && this.syncWorkshopRequired) {
@@ -809,19 +790,24 @@ export default {
           payload.apiSubSystemId = this.form.apiSubSystemId
         }
         const request = this.form.id ? updateSubSystemRole : createSubSystemRole
+        const editing = !!this.form.id
+        const syncing = !editing && !!this.form.syncToExternal
         const doSubmit = () => {
+          this.submitting = true
           request(payload).then(res => {
-            if (!this.form.id && res && res.msg) {
+            if (!editing && res && res.msg) {
               this.$modal.msgWarning(res.msg)
+            } else if (syncing) {
+              this.$modal.msgSuccess('新增成功，已同步注册并关联外部角色')
             } else {
-              this.$modal.msgSuccess(this.form.id ? '修改成功'
-                : (this.form.syncToExternal ? '新增成功，已同步注册并关联外部角色' : '新增成功'))
+              this.$modal.msgSuccess(editing ? '修改成功' : '新增成功')
             }
             this.open = false
             this.getList()
             this.loadClientList()
-          }).catch(() => {
-            // 具体原因由请求拦截器提示（角色重名、外部同名、已分配等）
+          }).catch(err => {
+            const detail = err && err.message && err.message !== 'error' ? ('：' + err.message) : ''
+            this.$modal.msgError((editing ? '修改失败' : '新增失败') + detail)
           }).finally(() => {
             this.submitting = false
           })

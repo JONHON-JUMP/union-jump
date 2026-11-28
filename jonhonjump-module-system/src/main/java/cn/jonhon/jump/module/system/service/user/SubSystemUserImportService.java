@@ -78,7 +78,7 @@ public class SubSystemUserImportService {
             String rowKey = buildRowKey(row, rowIndex);
             try {
                 if (StrUtil.isBlank(row.getUsername())) {
-                    resp.getFailureKeys().put(rowKey, "用户名不能为空");
+                    resp.getFailureKeys().put(rowKey, "用户账号不能为空");
                     continue;
                 }
                 String username = row.getUsername().trim();
@@ -109,7 +109,7 @@ public class SubSystemUserImportService {
                     }
                     resp.getCreateKeys().add(rowKey);
                 } else if (!updateSupport) {
-                    resp.getFailureKeys().put(rowKey, "该用户名已存在（未勾选更新）");
+                    resp.getFailureKeys().put(rowKey, "该用户账号已存在（未勾选更新）");
                 } else {
                     SubSystemUsersSaveReqVO updateReq = new SubSystemUsersSaveReqVO();
                     updateReq.setId(exist.getId());

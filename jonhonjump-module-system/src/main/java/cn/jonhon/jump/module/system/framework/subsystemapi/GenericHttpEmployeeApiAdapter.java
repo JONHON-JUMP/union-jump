@@ -131,9 +131,10 @@ public class GenericHttpEmployeeApiAdapter implements SubSystemEmployeeApi {
 
     @Override
     public void updateUserAccount(SubSystemEmployeeDTO employee) {
-        if (StrUtil.isBlank(employee.getDomainName()) && StrUtil.isBlank(employee.getCardNo())
-                && StrUtil.isBlank(employee.getErpNo())) {
-            throw new ExternalApiException("域账号、刷卡卡号、ERP账号至少需要一项有值");
+        if (StrUtil.isBlank(employee.getUserName()) && StrUtil.isBlank(employee.getDomainName())
+                && StrUtil.isBlank(employee.getCardNo()) && StrUtil.isBlank(employee.getErpNo())
+                && StrUtil.isBlank(employee.getTeamCode())) {
+            throw new ExternalApiException("用户姓名、域账号、刷卡卡号、ERP号、班组至少需要一项有值");
         }
         update(employee);
     }

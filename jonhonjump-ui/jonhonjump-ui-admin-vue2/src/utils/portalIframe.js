@@ -7,7 +7,8 @@ import {
   portalTabsMatch,
   parsePortalClientId,
   extractPortalMenuRest,
-  slashIpPortRestToHttp
+  slashIpPortRestToHttp,
+  normalizeSubsystemIframeLink
 } from '@/utils/portalRoute'
 import { ensureLocalCamstarCookie, refreshCamstarCookieForSystem } from '@/utils/camstarCookie'
 

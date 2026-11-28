@@ -1,5 +1,6 @@
 import router, { constantRoutes } from '@/router'
 import { getMyExternalSystemList, getMyPortalMenus, getMyPortalMenusVersion } from '@/api/system/subSystemUsers'
+import { listBizProxyMap } from '@/api/system/bizSystem'
 import { registerExternalUsernames, refreshCamstarCookieForSystem, ensureLocalCamstarCookie, resetCamstarCookieToLoginUser } from '@/utils/camstarCookie'
 import { getUserPortalDefault } from '@/api/system/user/portalDefault'
 import { getUserQuickNavList } from '@/api/system/user/quickNav'
@@ -9,6 +10,7 @@ import {
   isMainBusinessPath,
   parsePortalClientId,
   normalizeSubsystemIframeLink,
+  applyBizProxyOrigins,
   isGenericPortalTitle,
   resolvePortalMenuTitle,
   findPortalCloseTarget,
@@ -217,6 +219,7 @@ const mutations = {
     state.currentSystem = 'main'
     state.systemList = []
     state.mainSidebarRouters = null
+    applyBizProxyOrigins([])
     state.loadedSubSystems = {}
     state.subSystemMenuSignatures = {}
     state.subSystemRbacVersions = {}
@@ -249,6 +252,11 @@ const actions = {
       const list = res.data || []
       commit('SET_SYSTEM_LIST', list)
       // 注册各子系统对接用户名（clientId/subSystemId 主键 + origin/host 兜底）：
+      listBizProxyMap().then(mapRes => {
+        applyBizProxyOrigins(mapRes.data || [])
+      }).catch(() => {
+        applyBizProxyOrigins([])
+      })
       // 切换系统时按"选择的系统"种对应身份的 Camstar Cookie（车间_工号 或 工号）
       registerExternalUsernames(list)
       // 已在某叶子：列表就绪后立刻按该叶子重写 Cookie（F5/迟到 my-list 时避免仍带着上一车间）

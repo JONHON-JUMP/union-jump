@@ -308,18 +308,22 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
         }
         SubSystemEmployeeDTO dto = new SubSystemEmployeeDTO();
         dto.setWorkshopCode(workshopCode);
-        // 域账号来自 JUMP 用户；刷卡卡号、ERP 号、班组来自这条业务用户
+        // 用户姓名、刷卡卡号、ERP 号、班组来自这条业务用户；域账号来自 JUMP 用户
+        dto.setUserName(StrUtil.trimToNull(roster.getNickname()));
         dto.setDomainName(domainNo);
         dto.setCardNo(StrUtil.trimToNull(roster.getCardNo()));
         dto.setErpNo(StrUtil.trimToNull(roster.getErpNo()));
         dto.setTeamCode(StrUtil.trimToNull(roster.getTeamId()));
-        if (dto.getDomainName() == null && dto.getCardNo() == null && dto.getErpNo() == null
-                && dto.getTeamCode() == null) {
+        if (dto.getUserName() == null && dto.getDomainName() == null && dto.getCardNo() == null
+                && dto.getErpNo() == null && dto.getTeamCode() == null) {
             throw exception0(BAD_REQUEST.getCode(),
-                    "没有可同步的域账号、刷卡卡号、ERP 号或班组");
+                    "没有可同步的用户姓名、域账号、刷卡卡号、ERP 号或班组");
         }
         dto.setUserCode(externalUserCode(roster));
         List<String> syncedFields = new ArrayList<>();
+        if (dto.getUserName() != null) {
+            syncedFields.add("用户姓名");
+        }
         if (dto.getDomainName() != null) {
             syncedFields.add("域账号");
         }
@@ -351,6 +355,7 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
         if (roster == null) {
             throw exception0(BAD_REQUEST.getCode(), "业务账号不存在");
         }
+        String userName = StrUtil.trimToNull(roster.getNickname());
         String cardNo = StrUtil.trimToNull(roster.getCardNo());
         String erpNo = StrUtil.trimToNull(roster.getErpNo());
         String teamCode = StrUtil.trimToNull(roster.getTeamId());
@@ -361,7 +366,7 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
                 domainNo = StrUtil.trimToNull(mainUser.getDomainNo());
             }
         }
-        if (domainNo == null && cardNo == null && erpNo == null && teamCode == null) {
+        if (userName == null && domainNo == null && cardNo == null && erpNo == null && teamCode == null) {
             return;
         }
         String workshopCode = StrUtil.trimToNull(roster.getWorkshopId());
@@ -374,6 +379,7 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
         SubSystemEmployeeDTO dto = new SubSystemEmployeeDTO();
         dto.setWorkshopCode(workshopCode);
         dto.setUserCode(externalUserCode(roster));
+        dto.setUserName(userName);
         dto.setDomainName(domainNo);
         dto.setCardNo(cardNo);
         dto.setErpNo(erpNo);

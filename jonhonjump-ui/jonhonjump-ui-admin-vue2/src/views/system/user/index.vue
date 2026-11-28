@@ -74,7 +74,7 @@
               size="mini"
               :disabled="isEmpty(checkedIds)"
               @click="handleDeleteBatch"
-              v-hasPermi="['system:user:delete']"
+              v-if="isSuperAdmin"
             >
               批量删除
             </el-button>
@@ -89,7 +89,7 @@
           @row-click="handleRowClick"
           @selection-change="handleRowCheckboxChange"
         >
-          <el-table-column type="selection" width="55"/>
+          <el-table-column v-if="isSuperAdmin" type="selection" width="55"/>
           <el-table-column label="用户名" align="center" key="username" prop="username" v-if="columns[0].visible" :show-overflow-tooltip="true" />
           <el-table-column label="用户姓名" align="center" key="nickname" prop="nickname" v-if="columns[1].visible" :show-overflow-tooltip="true" />
           <el-table-column label="工号" align="center" key="employeeNo" prop="employeeNo" v-if="columns[2].visible" width="100" :show-overflow-tooltip="true" />
@@ -489,6 +489,10 @@ export default {
     };
   },
   computed: {
+    isSuperAdmin() {
+      const roles = (this.$store.getters && this.$store.getters.roles) || []
+      return roles.includes('super_admin')
+    },
     importAction() {
       const deptId = this.upload.deptId || ''
       const sync = this.upload.syncToExternal ? 'true' : 'false'

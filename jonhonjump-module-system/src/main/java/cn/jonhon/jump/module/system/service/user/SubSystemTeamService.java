@@ -1,6 +1,7 @@
 package cn.jonhon.jump.module.system.service.user;
 
 import cn.jonhon.jump.framework.common.pojo.PageResult;
+import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamCreateRespVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamExternalRespVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamPageReqVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamRespVO;
@@ -18,7 +19,7 @@ public interface SubSystemTeamService {
 
     SubSystemTeamRespVO getSubSystemTeam(Long id);
 
-    Long createSubSystemTeam(SubSystemTeamSaveReqVO createReqVO);
+    SubSystemTeamCreateRespVO createSubSystemTeam(SubSystemTeamSaveReqVO createReqVO);
 
     void updateSubSystemTeam(SubSystemTeamSaveReqVO updateReqVO);
 

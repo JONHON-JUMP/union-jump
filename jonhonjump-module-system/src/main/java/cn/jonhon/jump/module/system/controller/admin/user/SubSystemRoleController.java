@@ -101,7 +101,7 @@ public class SubSystemRoleController {
     @DeleteMapping("/delete-list")
     @Operation(summary = "批量删除外部系统角色")
     @Parameter(name = "ids", description = "编号列表", required = true)
-    @PreAuthorize("@ss.hasPermission('sub-system:role:delete')")
+    @PreAuthorize("@ss.hasRole('super_admin')")
     public CommonResult<Boolean> deleteSubSystemRoleList(@RequestParam("ids") List<Long> ids) {
         subSystemRoleService.deleteSubSystemRoleList(ids);
         return success(true);

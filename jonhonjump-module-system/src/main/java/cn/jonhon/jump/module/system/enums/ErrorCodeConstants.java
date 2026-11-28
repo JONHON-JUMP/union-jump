@@ -62,7 +62,7 @@ public interface ErrorCodeConstants {
     ErrorCode SUB_SYSTEM_IMPORT_LIST_EMPTY = new ErrorCode(1_002_003_033, "导入数据不能为空");
     ErrorCode SUB_SYSTEM_USER_NOT_EXISTS = new ErrorCode(1_002_003_012, "业务系统用户不存在");
     ErrorCode SUB_SYSTEM_USER_EXISTS = new ErrorCode(1_002_003_013, "该用户已关联此业务系统（系统级挂接）");
-    ErrorCode SUB_SYSTEM_USER_USERNAME_EXISTS = new ErrorCode(1_002_003_035, "该业务系统叶子下用户名已存在（不同车间可挂同一工号；同一车间不可重复）");
+    ErrorCode SUB_SYSTEM_USER_USERNAME_EXISTS = new ErrorCode(1_002_003_035, "该业务系统叶子下用户账号已存在（不同车间可挂同一工号；同一车间不可重复）");
     ErrorCode SUB_SYSTEM_USER_USERNAME_NOT_FOUND = new ErrorCode(1_002_003_036, "业务系统中不存在同名用户，请先在业务系统用户中导入或新增");
     ErrorCode SUB_SYSTEM_USER_MAIN_BOUND = new ErrorCode(1_002_003_037, "该业务系统用户已关联其他主系统用户");
     ErrorCode SUB_SYSTEM_NOT_EXISTS = new ErrorCode(1_002_003_014, "业务系统不存在");

@@ -1,5 +1,6 @@
 package cn.jonhon.jump.module.system.controller.admin.user;
 
+import cn.hutool.core.util.StrUtil;
 import cn.jonhon.jump.framework.apilog.core.annotation.ApiAccessLog;
 import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
@@ -71,7 +72,12 @@ public class SubSystemTeamController {
     @Operation(summary = "创建外部系统班组")
     @PreAuthorize("@ss.hasPermission('sub-system:team:create')")
     public CommonResult<Long> createSubSystemTeam(@Valid @RequestBody SubSystemTeamSaveReqVO createReqVO) {
-        return success(subSystemTeamService.createSubSystemTeam(createReqVO));
+        SubSystemTeamCreateRespVO created = subSystemTeamService.createSubSystemTeam(createReqVO);
+        CommonResult<Long> result = success(created.getId());
+        if (StrUtil.isNotBlank(created.getWarnMessage())) {
+            result.setMsg(created.getWarnMessage());
+        }
+        return result;
     }
 
     @PutMapping("/update")
@@ -94,7 +100,7 @@ public class SubSystemTeamController {
     @DeleteMapping("/delete-list")
     @Operation(summary = "批量删除外部系统班组")
     @Parameter(name = "ids", description = "编号列表", required = true)
-    @PreAuthorize("@ss.hasPermission('sub-system:team:delete')")
+    @PreAuthorize("@ss.hasRole('super_admin')")
     public CommonResult<Boolean> deleteSubSystemTeamList(@RequestParam("ids") List<Long> ids) {
         subSystemTeamService.deleteSubSystemTeamList(ids);
         return success(true);

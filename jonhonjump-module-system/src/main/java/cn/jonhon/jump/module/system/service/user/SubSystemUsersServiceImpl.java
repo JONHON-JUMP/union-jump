@@ -434,7 +434,7 @@ public class SubSystemUsersServiceImpl implements SubSystemUsersService {
 
     private static cn.jonhon.jump.framework.common.exception.ServiceException externalUserMismatch(String code, String bare) {
         return exception0(BAD_REQUEST.getCode(),
-                "所选外部用户【" + code + "】与本地用户名【" + bare + "】不一致。请选择工号相同的人员，或先把本地用户名改成一致后再关联");
+                "所选外部用户【" + code + "】与本地用户账号【" + bare + "】不一致。请选择工号相同的人员，或先把本地用户账号改成一致后再关联");
     }
 
     /**

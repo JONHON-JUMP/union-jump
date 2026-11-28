@@ -5,7 +5,7 @@
         :action="uploadFileUrl"
         :before-upload="handleBeforeUpload"
         :file-list="fileList"
-        :limit="limit"
+        :limit="uploadLimit"
         :on-error="handleUploadError"
         :on-exceed="handleExceed"
         :on-success="handleUploadSuccess"
@@ -15,7 +15,7 @@
         ref="fileUpload"
     >
       <!-- 上传按钮 -->
-      <el-button size="mini" type="primary">选取文件</el-button>
+      <el-button size="mini" type="primary">{{ limit === 1 && fileList.length ? '替换文件' : '选取文件' }}</el-button>
       <!-- 上传提示 -->
       <div class="el-upload__tip" slot="tip" v-if="showTip">
         请上传
@@ -107,6 +107,10 @@ export default {
     showTip() {
       return this.isShowTip && (this.fileType || this.fileSize);
     },
+    // 只允许 1 个时不把数量交给上传组件，否则已有文件后再选会被当成超出数量
+    uploadLimit() {
+      return this.limit === 1 ? 0 : this.limit
+    }
   },
   methods: {
     // 上传前校检格式和大小
@@ -165,24 +169,35 @@ export default {
     // 删除文件
     handleDelete(index) {
       this.fileList.splice(index, 1);
+      if (this.$refs.fileUpload) {
+        this.$refs.fileUpload.clearFiles();
+      }
       this.$emit("input", this.listToString(this.fileList));
     },
-    // 上传结束处理
     uploadedSuccessfully() {
       if (this.number > 0 && this.uploadList.length === this.number) {
-        this.fileList = this.fileList.concat(this.uploadList);
+        this.fileList = this.limit === 1 ? this.uploadList.slice() : this.fileList.concat(this.uploadList);
         this.uploadList = [];
         this.number = 0;
         this.$emit("input", this.listToString(this.fileList));
+        if (this.$refs.fileUpload) {
+          this.$refs.fileUpload.clearFiles();
+        }
         this.$modal.closeLoading();
       }
     },
     // 获取文件名称
     getFileName(name) {
-      if (name.lastIndexOf("/") > -1) {
-        return name.slice(name.lastIndexOf("/") + 1);
-      } else {
+      if (name == null || name === "") {
         return "";
+      }
+      const text = String(name).split("?")[0];
+      const slash = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
+      const fileName = slash > -1 ? text.slice(slash + 1) : text;
+      try {
+        return decodeURIComponent(fileName);
+      } catch (e) {
+        return fileName;
       }
     },
     // 对象转成指定字符串分隔

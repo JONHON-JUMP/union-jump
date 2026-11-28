@@ -133,6 +133,12 @@ public class SubSystemMenuServiceImpl implements SubSystemMenuService {
                         .eq(SubSystemMenuDO::getId, updateReqVO.getId())
                         .set(SubSystemMenuDO::getStyleId, null));
             }
+            // 删掉说明书时请求里是空串，updateById 不会把已有地址写成空
+            if (StrUtil.isBlank(updateReqVO.getManualUrl())) {
+                subSystemMenuMapper.update(null, new LambdaUpdateWrapper<SubSystemMenuDO>()
+                        .eq(SubSystemMenuDO::getId, updateReqVO.getId())
+                        .set(SubSystemMenuDO::getManualUrl, null));
+            }
         } catch (BadSqlGrammarException ex) {
             throw exception(SUB_SYSTEM_SCHEMA_OUTDATED);
         }

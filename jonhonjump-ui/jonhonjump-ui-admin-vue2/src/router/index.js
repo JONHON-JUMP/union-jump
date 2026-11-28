@@ -35,6 +35,18 @@ export const constantRoutes = [
     name: 'PreviewBizUser',
     hidden: true,
     meta: { title: '业务用户管理', publicPage: true }
+  }, {
+    path: '/preview/biz-team',
+    component: (resolve) => require(['@/views/system/subSystem/team/index'], resolve),
+    name: 'PreviewBizTeam',
+    hidden: true,
+    meta: { title: '业务班组', publicPage: true }
+  }, {
+    path: '/preview/biz-role',
+    component: (resolve) => require(['@/views/system/subSystem/role/index'], resolve),
+    name: 'PreviewBizRole',
+    hidden: true,
+    meta: { title: '业务角色', publicPage: true }
   }] : []),
   {
     path: '/process-card',

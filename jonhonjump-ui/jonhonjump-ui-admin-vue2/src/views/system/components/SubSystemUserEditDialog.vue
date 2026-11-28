@@ -34,14 +34,14 @@
       <el-divider content-position="left">业务系统用户信息</el-divider>
       <el-row :gutter="16">
         <el-col :span="12">
-          <el-form-item label="用户名" prop="username">
+          <el-form-item label="用户账号" prop="username">
             <el-select
               v-model="form.username"
               filterable
               allow-create
               default-first-option
               :disabled="isBindMode && !form.workshopId"
-              placeholder="请选择业务用户名"
+              placeholder="请选择用户账号"
               style="width: 100%"
               @change="onBizUsernameChange"
             >
@@ -103,11 +103,11 @@
       </el-row>
       <el-form-item v-if="isCreateMode" label="同步注册">
         <el-checkbox v-model="form.syncAccount">同步注册到外部系统</el-checkbox>
-        <div class="form-tip">勾选后在对方系统新增人员，并把已填写的域账号、刷卡卡号、ERP号、班组一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
+        <div class="form-tip">勾选后在对方系统新增人员，并把已填写的用户姓名、域账号、刷卡卡号、ERP号、班组一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
       </el-form-item>
       <el-form-item v-else label="同步业务系统">
         <el-checkbox v-model="form.syncAccount">是否更新数据至业务系统</el-checkbox>
-        <div class="form-tip">保存后先确保对方已有此人（未注册会自动新增，已注册跳过建人），再把域账号、刷卡卡号、ERP号、班组推到对方。清空班组不会同步删除对方班组关系</div>
+        <div class="form-tip">保存后先确保对方已有此人（未注册会自动新增，已注册跳过建人），再把用户姓名、域账号、刷卡卡号、ERP号、班组推到对方。清空班组不会同步删除对方班组关系</div>
       </el-form-item>
       <el-form-item label="启用状态" prop="status">
         <el-radio-group v-model="form.status">
@@ -146,7 +146,7 @@ import { getHangableExternalTree } from '@/api/system/subSystemWorkshop'
 import { DICT_TYPE, getDictDatas } from '@/utils/dict'
 
 const DEFAULT_USERNAME_PATTERNS = [
-  { label: 'JUMP用户名', value: '{username}', sort: 1 },
+  { label: 'JUMP用户账号', value: '{username}', sort: 1 },
   { label: '车间编号_工号', value: '{workshop}_{username}', sort: 2 },
   { label: '工号车间编号', value: '{username}{workshop}', sort: 3 }
 ]
@@ -177,6 +177,7 @@ export default {
       matchHint: '',
       createNewAllowed: false,
       pickedPattern: '{username}',
+      editOrigin: null,
       cascaderProps: {
         value: 'value',
         label: 'label',
@@ -186,7 +187,7 @@ export default {
       },
       rules: {
         hangLeafKey: [{ required: true, message: '请选择要挂接的系统或车间', trigger: 'change' }],
-        username: [{ required: true, message: '用户名不能为空', trigger: 'change' }]
+        username: [{ required: true, message: '用户账号不能为空', trigger: 'change' }]
       }
     }
   },
@@ -342,6 +343,33 @@ export default {
       const w = workshopId == null || workshopId === '' ? '' : String(workshopId)
       return subSystemId + '|' + w
     },
+    snapshotEditFields(form) {
+      const text = value => value == null ? '' : String(value).trim()
+      return {
+        username: text(form.username),
+        nickname: text(form.nickname),
+        workshopId: text(form.workshopId),
+        teamId: text(form.teamId),
+        status: text(form.status),
+        cardNo: text(form.cardNo),
+        erpNo: text(form.erpNo),
+        remark: text(form.remark)
+      }
+    },
+    syncFieldsChanged() {
+      if (!this.editOrigin) {
+        return true
+      }
+      const now = this.snapshotEditFields(this.form)
+      return ['nickname', 'cardNo', 'erpNo', 'teamId'].some(key => now[key] !== this.editOrigin[key])
+    },
+    editFormChanged() {
+      if (!this.editOrigin) {
+        return true
+      }
+      const now = this.snapshotEditFields(this.form)
+      return Object.keys(this.editOrigin).some(key => now[key] !== this.editOrigin[key])
+    },
     resetFormData() {
       this.form = {
         id: undefined,
@@ -367,6 +395,7 @@ export default {
       this.hangPath = []
       this.postOptions = []
       this.teamOptions = []
+      this.editOrigin = null
       this.matchOk = false
       this.matchHint = ''
       this.createNewAllowed = false
@@ -443,7 +472,7 @@ export default {
       if (!subSystemId || !username) {
         this.matchOk = false
         this.createNewAllowed = false
-        this.matchHint = '请填写业务用户名'
+        this.matchHint = '请填写用户账号'
         return Promise.resolve()
       }
       this.form.username = username
@@ -526,6 +555,7 @@ export default {
         return this.loadSubOptions(data.subSystemId).then(() => {
           this.applyRosterToForm(data)
           this.form.mainUserId = data.mainUserId
+          this.editOrigin = this.snapshotEditFields(this.form)
         })
       }).catch(() => { this.dialogVisible = false })
     },
@@ -549,7 +579,8 @@ export default {
         }
         this.submitLoading = true
         const syncAccount = !!this.form.syncAccount
-        const hasAccount = [this.form.domainNo, this.form.cardNo, this.form.erpNo, this.form.teamId]
+        // 用户姓名也要推到对方。只改姓名、卡号班组都空时，仍走改人接口
+        const hasAccount = [this.form.nickname, this.form.domainNo, this.form.cardNo, this.form.erpNo, this.form.teamId]
           .some(value => value != null && String(value).trim() !== '')
         const payload = {
           ...this.form,
@@ -574,6 +605,12 @@ export default {
             this.$emit('success')
             return
           }
+          if (this.form.id && !this.syncFieldsChanged()) {
+            this.$modal.msgSuccess(this.editFormChanged() ? '修改成功，业务系统无修改项' : '保存成功，无修改项')
+            this.dialogVisible = false
+            this.$emit('success')
+            return
+          }
           const done = (syncRes) => {
             const message = (syncRes.data && syncRes.data.message) || '已同步到业务系统'
             this.$modal.msgSuccess(message)
@@ -585,7 +622,7 @@ export default {
             this.$modal.msgError(message)
             this.$emit('success')
           }
-          // 先按叶子「新增人员」绑定。已注册的会跳过。有域账号、刷卡卡号、ERP 号或班组时，再按修改人员更新
+          // 先按叶子「新增人员」绑定。已注册的会跳过。有用户姓名、域账号、刷卡卡号、ERP 号或班组时，再按修改人员更新
           return registerSubSystemEmployee({
             workshopCode: payload.workshopId,
             ids: [savedId]
@@ -600,7 +637,7 @@ export default {
               return { data: { message: (results[0] && results[0].message) || '已同步到业务系统' } }
             }
             return syncSubSystemUserAccount({ id: savedId }).catch(() => {
-              keep('人员已在业务系统。域账号、刷卡卡号、ERP号、班组同步失败')
+              keep('人员已在业务系统。用户姓名、域账号、刷卡卡号、ERP号、班组同步失败')
               return null
             })
           }).catch(() => {

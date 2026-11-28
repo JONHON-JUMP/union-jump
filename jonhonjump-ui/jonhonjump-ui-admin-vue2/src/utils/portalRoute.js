@@ -1134,8 +1134,45 @@ function sanitizeMesCamstarHash(hashPart) {
 }
 
 /**
- * 纯 http(s) 直链原样返回（Camstar 直开）；误套 mes/#/IP:port 时解套。
- * 带 /#/ 的若依/MES link 保持清洗端口冒号。
+ * 系统明细里的 IP:端口 → 当前门户主机上的 nginx 映射端口。没填 nginx 端口的行不参与。
+ */
+let bizProxyOriginMap = Object.create(null)
+
+export function applyBizProxyOrigins(rows) {
+  const next = Object.create(null)
+  const portalHost = window.location.hostname
+  const protocol = window.location.protocol
+  ;(rows || []).forEach(row => {
+    const ip = String((row && row.ip) || '').trim()
+    const port = row && row.port
+    const nginxPort = row && row.nginxPort
+    if (!ip || port == null || port === '' || nginxPort == null || nginxPort === '') {
+      return
+    }
+    next[ip + ':' + port] = protocol + '//' + portalHost + ':' + nginxPort
+  })
+  bizProxyOriginMap = next
+}
+
+export function remapSubsystemProxyOrigin(url) {
+  if (!url || !/^https?:\/\//i.test(String(url))) {
+    return url
+  }
+  try {
+    const parsed = new URL(String(url), window.location.origin)
+    const proxyOrigin = bizProxyOriginMap[parsed.host]
+    if (proxyOrigin && proxyOrigin !== parsed.origin) {
+      return proxyOrigin + parsed.pathname + parsed.search + parsed.hash
+    }
+  } catch (e) {
+    // 非法 URL 原样返回，交由原有逻辑处理
+  }
+  return url
+}
+
+/**
+ * 纯 http(s) 直链原样返回（Camstar 直开，命中代理映射表时改走 129）；误套 mes/#/IP:port 时解套。
+ * 带 /#/ 的若依/MES link 保持清洗端口冒号（base 命中映射表时改走 129）。
  */
 export function normalizeSubsystemIframeLink(link, clientId) {
   if (!link) {
@@ -1143,14 +1180,14 @@ export function normalizeSubsystemIframeLink(link, clientId) {
   }
   const unwrapped = unwrapDirectHttpIframeLink(link)
   if (/^https?:\/\//i.test(unwrapped) && unwrapped.indexOf('/#/') < 0 && unwrapped.indexOf('#') < 0) {
-    return unwrapped
+    return remapSubsystemProxyOrigin(unwrapped)
   }
   if (!clientId) {
-    return link
+    return remapSubsystemProxyOrigin(link)
   }
   const hashIndex = link.indexOf('/#/')
   if (hashIndex < 0) {
-    return link
+    return remapSubsystemProxyOrigin(link)
   }
   const base = link.substring(0, hashIndex)
   let hashPart = link.substring(hashIndex)
@@ -1160,12 +1197,12 @@ export function normalizeSubsystemIframeLink(link, clientId) {
   try {
     const parsed = new URL(link, window.location.origin)
     if (parsed.origin !== window.location.origin) {
-      return base + hashPart
+      return remapSubsystemProxyOrigin(base) + hashPart
     }
   } catch (e) {
-    return base + hashPart
+    return remapSubsystemProxyOrigin(base) + hashPart
   }
-  return base + hashPart
+  return remapSubsystemProxyOrigin(base) + hashPart
 }
 
 /**

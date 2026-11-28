@@ -3,8 +3,10 @@ package cn.jonhon.jump.module.system.service.user;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.jonhon.jump.framework.common.exception.ServiceException;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.common.util.object.BeanUtils;
+import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamCreateRespVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamExternalRespVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamPageReqVO;
 import cn.jonhon.jump.module.system.controller.admin.user.vo.subsystem.SubSystemTeamRespVO;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -85,7 +88,7 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
     }
 
     @Override
-    public Long createSubSystemTeam(SubSystemTeamSaveReqVO createReqVO) {
+    public SubSystemTeamCreateRespVO createSubSystemTeam(SubSystemTeamSaveReqVO createReqVO) {
         validateSubSystemExists(createReqVO.getSubSystemId());
         validateDeptIfPresent(createReqVO.getDeptId());
         createReqVO.setWorkshopCode(requireWorkshopCode(createReqVO.getWorkshopCode()));
@@ -98,21 +101,52 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
         if (StrUtil.isBlank(createReqVO.getTeamName())) {
             throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组名称不能为空");
         }
-        // 勾选同步：对方新增后按班组名称查出班组编码，再写入本地。不勾选时本地编码先用班组名称。
+        // 勾选同步：按车间拉班组列表，用班组名称对上唯一编码。对不上也落本地，并带回提示。
+        boolean syncedWithCode = false;
+        String warnMessage = null;
         if (Boolean.TRUE.equals(createReqVO.getSyncToExternal())) {
             String workshopCode = createReqVO.getWorkshopCode();
-            // 查询、新增各自走该车间叶子上的绑定，不写死接口系统
+            String teamName = createReqVO.getTeamName();
             Long queryApiId = leafApiBindingService.requireApiSubSystemId(
                     createReqVO.getSubSystemId(), workshopCode, LeafApiSceneEnum.TEAM_QUERY);
-            Long createApiId = leafApiBindingService.requireApiSubSystemId(
-                    createReqVO.getSubSystemId(), workshopCode, LeafApiSceneEnum.TEAM_CREATE);
-            // 对方落库的编码就是本次名称。先按这个编码查重，避免新增接口改掉已有班组。
-            String externalCode = createReqVO.getTeamName();
-            validateTeamDuplicate(createReqVO.getSubSystemId(), createReqVO.getTeamName(), externalCode, null);
-            assertExternalTeamCodeFree(queryApiId, workshopCode, externalCode);
-            subSystemApiConfigService.pushExternalTeamCreate(
-                    createApiId, workshopCode, externalCode, createReqVO.getTeamName());
-            createReqVO.setTeamCode(requireExternalTeamCode(queryApiId, workshopCode, externalCode));
+            validateTeamDuplicate(createReqVO.getSubSystemId(), teamName, null, null);
+            List<String> matched = listExternalTeamCodesByName(queryApiId, workshopCode, teamName);
+            if (matched.size() == 1) {
+                // 车间里已经有唯一同名，不再调新增，直接用对方编码
+                createReqVO.setTeamCode(matched.get(0));
+                syncedWithCode = true;
+            } else if (matched.size() > 1) {
+                createReqVO.setTeamCode("");
+                warnMessage = "业务系统该车间已有 " + matched.size()
+                        + " 条名称同为「" + teamName + "」的班组，没有再次新建，也无法确定用哪一个编码。"
+                        + "JUMP 已保存这条班组，班组编码为空。请用【关联外部】手工选择，不要再次新建。";
+            } else {
+                Long createApiId = leafApiBindingService.requireApiSubSystemId(
+                        createReqVO.getSubSystemId(), workshopCode, LeafApiSceneEnum.TEAM_CREATE);
+                subSystemApiConfigService.pushExternalTeamCreate(
+                        createApiId, workshopCode, teamName, teamName);
+                try {
+                    matched = listExternalTeamCodesByName(queryApiId, workshopCode, teamName);
+                } catch (ServiceException ex) {
+                    matched = Collections.emptyList();
+                    warnMessage = "业务系统已新增班组，但按车间编号回查班组失败：" + ex.getMessage()
+                            + "。JUMP 已保存这条班组，班组编码为空。请用【关联外部】补上编码，不要再次新建。";
+                }
+                if (warnMessage == null && matched.size() == 1) {
+                    createReqVO.setTeamCode(matched.get(0));
+                    syncedWithCode = true;
+                } else if (warnMessage == null) {
+                    createReqVO.setTeamCode("");
+                    warnMessage = matched.isEmpty()
+                            ? "业务系统已新增班组，但按车间编号查回的班组里，没有名称正好是「" + teamName
+                            + "」的一条，没能取到班组编码。JUMP 已保存这条班组，班组编码为空。请用【关联外部】补上编码，不要再次新建。"
+                            : "业务系统已新增班组，但该车间有 " + matched.size()
+                            + " 条名称同为「" + teamName + "」的班组，无法确定编码。"
+                            + "JUMP 已保存这条班组，班组编码为空。请用【关联外部】手工选择，不要再次新建。";
+                } else {
+                    createReqVO.setTeamCode("");
+                }
+            }
         } else if (createReqVO.getTeamCode() == null) {
             createReqVO.setTeamCode(createReqVO.getTeamName());
         }
@@ -120,12 +154,17 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
                 createReqVO.getTeamCode(), null);
 
         SubSystemTeamDO team = BeanUtils.toBean(createReqVO, SubSystemTeamDO.class);
-        // 同步新增成功 / 导入携带的编码都来自对方系统，标记已关联外部
-        if (Boolean.TRUE.equals(createReqVO.getSyncToExternal()) || importedWithCode) {
+        // 查到对方编码，或导入自带编码，才算已关联。只建成功、编码没对上时先记未关联。
+        if (syncedWithCode || importedWithCode) {
             team.setExternalRegistered("1");
+        } else if (Boolean.TRUE.equals(createReqVO.getSyncToExternal())) {
+            team.setExternalRegistered("0");
         }
         subSystemTeamMapper.insert(team);
-        return team.getId();
+        SubSystemTeamCreateRespVO resp = new SubSystemTeamCreateRespVO();
+        resp.setId(team.getId());
+        resp.setWarnMessage(warnMessage);
+        return resp;
     }
 
     @Override
@@ -383,34 +422,28 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
     }
 
     /**
-     * 新增成功后按车间 + 班组编码再查一次。编码用的是刚提交的班组名称，因为对方把名称写进了 TEAM.teamId。
-     * 查不到就不写本地。
+     * 按车间拉回班组列表，再用班组名称精确过滤。返回对上的班组编码，可能是 0 条、1 条或多条。
      */
-    private String requireExternalTeamCode(Long queryApiSubSystemId, String workshopCode, String teamName) {
-        String code = StrUtil.trim(teamName);
-        Map<String, String> existing = subSystemApiConfigService
-                .queryExternalTeams(queryApiSubSystemId, workshopCode, code);
-        if (!existing.containsKey(code)) {
-            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR,
-                    "业务系统已新增班组，但未查到班组编码【" + code + "】，JUMP 未保存。请不要再次新建。");
+    private List<String> listExternalTeamCodesByName(Long queryApiSubSystemId, String workshopCode, String teamName) {
+        String name = StrUtil.trim(teamName);
+        Map<String, String> teams = subSystemApiConfigService
+                .queryExternalTeams(queryApiSubSystemId, workshopCode, null);
+        List<String> codes = new ArrayList<>();
+        for (Map.Entry<String, String> entry : teams.entrySet()) {
+            if (name.equals(StrUtil.trim(entry.getValue())) && StrUtil.isNotBlank(entry.getKey())) {
+                codes.add(entry.getKey().trim());
+            }
         }
-        return code;
-    }
-
-    /** 新增同步前必须查到叶子上绑定的班组查询。对方已有同编码则不再新增，避免 upsert 改掉已有班组。 */
-    private void assertExternalTeamCodeFree(Long queryApiSubSystemId, String workshopCode, String teamCode) {
-        Map<String, String> existing = subSystemApiConfigService
-                .queryExternalTeams(queryApiSubSystemId, workshopCode, teamCode);
-        if (existing.containsKey(StrUtil.trim(teamCode))) {
-            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR,
-                    "业务系统已存在班组编码【" + StrUtil.trim(teamCode) + "】，不再同步新增");
-        }
+        return codes;
     }
 
     private void validateTeamDuplicate(Long subSystemId, String teamName, String teamCode, Long id) {
         SubSystemTeamDO team = subSystemTeamMapper.selectBySubSystemIdAndTeamName(subSystemId, teamName);
         if (team != null && !ObjectUtil.equal(team.getId(), id)) {
             throw exception(SUB_SYSTEM_TEAM_NAME_DUPLICATE, teamName);
+        }
+        if (StrUtil.isBlank(teamCode)) {
+            return;
         }
         team = subSystemTeamMapper.selectBySubSystemIdAndTeamCode(subSystemId, teamCode);
         if (team != null && !ObjectUtil.equal(team.getId(), id)) {

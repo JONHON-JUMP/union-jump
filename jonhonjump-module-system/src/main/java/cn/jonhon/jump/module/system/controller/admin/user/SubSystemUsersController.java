@@ -195,7 +195,7 @@ public class SubSystemUsersController {
 
     @Parameter(name = "ids", description = "编号列表", required = true)
 
-    @PreAuthorize("@ss.hasPermission('sub-system:user:delete')")
+    @PreAuthorize("@ss.hasRole('super_admin')")
 
     public CommonResult<Boolean> deleteSubSystemUserList(@RequestParam("ids") List<Long> ids) {
 

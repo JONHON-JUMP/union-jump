@@ -7,6 +7,7 @@ import {getTenantEnable} from "@/utils/ruoyi";
 import { redirectToLogin } from "@/utils/switchUser";
 import {refreshToken} from "@/api/login";
 import { ApiEncrypt } from '@/utils/encrypt'
+import { bizUserPreviewAdapter, isBizUserPreview } from '@/mock/bizUserPreview'
 
 // 需要忽略的提示。忽略后，自动 Promise.reject('error')
 const ignoreMsgs = [
@@ -89,6 +90,9 @@ const service = axios.create({
 })
 // request拦截器
 service.interceptors.request.use(config => {
+  if (isBizUserPreview()) {
+    config.adapter = bizUserPreviewAdapter
+  }
   // 页面级 GET 登记（路由切换时统一取消，避免慢页面占满连接池拖死后续页面）
   trackPageGet(config)
   // 是否静默失败（工作台等场景：无权限时不弹全局错误）

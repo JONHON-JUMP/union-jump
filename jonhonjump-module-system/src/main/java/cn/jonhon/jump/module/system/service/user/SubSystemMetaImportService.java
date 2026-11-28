@@ -154,7 +154,7 @@ public class SubSystemMetaImportService {
                 req.setDescription(row.getDescription());
                 req.setTeamLeaderId(leaderId);
                 if (exist == null) {
-                    subSystemTeamService.createSubSystemTeam(req);
+                    subSystemTeamService.createSubSystemTeam(req).getId();
                     resp.getCreateKeys().add(key);
                 } else if (!updateSupport) {
                     resp.getFailureKeys().put(key, "班组编码已存在（未勾选更新）");

@@ -23,8 +23,8 @@ public class SubSystemUsersSaveReqVO {
     private Long mainUserId;
 
     @Schema(description = "子系统登录用户名", requiredMode = Schema.RequiredMode.REQUIRED, example = "zhangsan")
-    @NotBlank(message = "用户名不能为空")
-    @Size(max = 64, message = "用户名长度不能超过 64 个字符")
+    @NotBlank(message = "用户账号不能为空")
+    @Size(max = 64, message = "用户账号长度不能超过 64 个字符")
     private String username;
 
     @Schema(description = "用户姓名", example = "张三")

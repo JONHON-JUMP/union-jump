@@ -53,7 +53,7 @@
             {{ displayWorkshop(scope.row) }}
           </template>
         </el-table-column>
-        <el-table-column label="业务用户名" prop="username" width="120" :show-overflow-tooltip="true" />
+        <el-table-column label="用户账号" prop="username" width="120" :show-overflow-tooltip="true" />
         <el-table-column label="刷卡卡号" prop="cardNo" width="120" :show-overflow-tooltip="true" />
         <el-table-column label="ERP号" prop="erpNo" width="120" :show-overflow-tooltip="true" />
         <el-table-column label="角色" prop="roleNames" min-width="140" :show-overflow-tooltip="true" />
@@ -161,7 +161,7 @@
     <!-- 关联外部人员：与业务用户管理同源 -->
     <el-dialog title="关联外部人员" :visible.sync="bindOpen" width="560px" append-to-body :close-on-click-modal="false">
       <el-form :model="bindForm" label-width="100px">
-        <el-form-item label="用户名">
+        <el-form-item label="用户账号">
           <el-input :value="bindForm.username + (bindForm.nickname ? '（' + bindForm.nickname + '）' : '')" disabled />
         </el-form-item>
         <el-form-item label="车间编号" required>

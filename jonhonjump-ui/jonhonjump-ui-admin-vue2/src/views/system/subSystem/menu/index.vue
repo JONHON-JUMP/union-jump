@@ -632,7 +632,8 @@ export default {
           visible: res.data.visible,
           keepAlive: res.data.keepAlive,
           alwaysShow: res.data.alwaysShow,
-          styleId: res.data.styleId
+          styleId: res.data.styleId,
+          manualUrl: res.data.manualUrl
         }
         this.menuOptions = this.menuOptions.slice()
         this.open = true

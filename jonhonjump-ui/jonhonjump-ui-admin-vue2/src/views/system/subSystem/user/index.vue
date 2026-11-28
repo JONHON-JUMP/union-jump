@@ -77,8 +77,8 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="queryParams.username" placeholder="请输入用户名" clearable style="width: 180px"
+          <el-form-item label="用户账号" prop="username">
+            <el-input v-model="queryParams.username" placeholder="请输入用户账号" clearable style="width: 180px"
                       @keyup.enter.native="handleQuery"/>
           </el-form-item>
           <el-form-item label="用户姓名" prop="nickname">
@@ -129,15 +129,15 @@
                 size="mini"
                 :disabled="checkedIds.length === 0"
                 @click="handleDeleteBatch"
-                v-hasPermi="['sub-system:user:delete']"
+                v-if="isSuperAdmin"
               >批量删除</el-button>
             </el-col>
             <right-toolbar :showSearch.sync="showSearch" @queryTable="getList" />
           </el-row>
 
           <el-table v-loading="loading" :data="userList" @selection-change="handleRowCheckboxChange">
-            <el-table-column type="selection" width="55" fixed="left" />
-            <el-table-column label="用户名" prop="username" :show-overflow-tooltip="true" width="110" fixed="left" />
+            <el-table-column v-if="isSuperAdmin" type="selection" width="55" fixed="left" />
+            <el-table-column label="用户账号" prop="username" :show-overflow-tooltip="true" width="110" fixed="left" />
             <el-table-column label="用户姓名" prop="nickname" :show-overflow-tooltip="true" width="100" fixed="left" />
             <el-table-column label="车间编号" prop="workshopId" width="120" :show-overflow-tooltip="true">
               <template v-slot="scope">
@@ -209,8 +209,8 @@
         <el-form-item v-else label="业务系统">
           <el-input :value="editClientLabel" disabled />
         </el-form-item>
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入业务系统真实用户名" maxlength="64" />
+        <el-form-item label="用户账号" prop="username">
+          <el-input v-model="form.username" placeholder="请输入业务系统真实用户账号" maxlength="64" />
         </el-form-item>
         <el-form-item label="用户姓名" prop="nickname">
           <el-input v-model="form.nickname" placeholder="请输入用户姓名" maxlength="64" />
@@ -241,9 +241,6 @@
             clearable
             @change="handleWorkshopChange"
           />
-          <div v-if="form.id" class="form-tip">
-            修改用户名或车间后，已关联的外部账号会变为“未关联”，需要重新注册或关联
-          </div>
         </el-form-item>
         <el-divider content-position="left">可同步到业务系统</el-divider>
         <el-form-item v-if="form.id" label="班组" prop="teamId">
@@ -267,19 +264,17 @@
         </el-form-item>
         <el-form-item v-if="form.id" label="同步业务系统">
           <el-checkbox v-model="form.syncAccount">是否更新数据至业务系统</el-checkbox>
-          <div class="form-tip">修改保存后把域账号、刷卡卡号、ERP号、班组推到对方（改人接口，要求对方已有此人；新建请走新增时的「同步注册」）。清空班组不会同步删除对方班组关系</div>
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
             <el-radio label="0">正常</el-radio>
             <el-radio label="1">禁用</el-radio>
           </el-radio-group>
-          <div class="form-tip">这里是本行启用还是禁用。列表「JUMP用户」另看有没有同名的主系统用户</div>
         </el-form-item>
         <template v-if="!form.id">
           <el-form-item label="同步注册">
             <el-checkbox v-model="form.syncToExternal">同步注册到外部系统</el-checkbox>
-            <div class="form-tip">勾选后在对方系统新增人员，并把已填写的域账号、刷卡卡号、ERP号一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
+            <div class="form-tip">勾选后在对方系统新增人员，并把已填写的用户姓名、域账号、刷卡卡号、ERP号一并登记到对方（非空才推）；对方已有该账号时跳过建人，并把这些字段补推过去</div>
           </el-form-item>
         </template>
         <el-form-item v-if="form.id" label="外部关联">
@@ -287,7 +282,6 @@
             <el-radio label="0">未关联</el-radio>
             <el-radio label="1">已关联外部</el-radio>
           </el-radio-group>
-          <div class="form-tip">标记未关联后，可重新通过【关联外部】或【同步注册】对接对方系统{{ form.registeredApiType ? '（注册接口：' + form.registeredApiType + '）' : '' }}</div>
         </el-form-item>
         <el-form-item label="备注" prop="remark">
           <el-input v-model="form.remark" type="textarea" placeholder="请输入备注" />
@@ -365,9 +359,9 @@
         <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
         <div class="el-upload__tip text-center" slot="tip">
           <div class="el-upload__tip">
-            <el-checkbox v-model="upload.updateSupport" /> 是否更新已存在的用户名数据
+            <el-checkbox v-model="upload.updateSupport" /> 是否更新已存在的用户账号数据
           </div>
-          <span>仅允许 xls/xlsx。按用户名写入业务系统花名册，可不关联主系统用户。</span>
+          <span>仅允许 xls/xlsx。按用户账号写入业务系统花名册，可不关联主系统用户。</span>
           <el-link type="primary" :underline="false" style="font-size:12px;vertical-align: baseline;" @click="importTemplate">下载模板</el-link>
         </div>
       </el-upload>
@@ -389,7 +383,7 @@
     <!-- 关联外部人员：选对方已有人员，或当场调「新增人员」再建 -->
     <el-dialog title="关联外部人员" :visible.sync="bindOpen" width="560px" append-to-body :close-on-click-modal="false">
       <el-form :model="bindForm" label-width="100px">
-        <el-form-item label="用户名">
+        <el-form-item label="用户账号">
           <el-input :value="bindForm.username + (bindForm.nickname ? '（' + bindForm.nickname + '）' : '')" disabled />
         </el-form-item>
         <el-form-item label="车间编号" required>
@@ -566,7 +560,7 @@ export default {
           },
           trigger: 'change'
         }],
-        username: [{ required: true, message: '用户名不能为空', trigger: 'blur' }],
+        username: [{ required: true, message: '用户账号不能为空', trigger: 'blur' }],
         workshopId: [{
           validator: (rule, value, callback) => {
             if (!this.syncWorkshopRequired) {
@@ -585,6 +579,10 @@ export default {
     }
   },
   computed: {
+    isSuperAdmin() {
+      const roles = (this.$store.getters && this.$store.getters.roles) || []
+      return roles.includes('super_admin')
+    },
     exportPresetSubSystemId() {
       if (this.listSubSystemId != null) {
         return this.listSubSystemId
@@ -972,6 +970,7 @@ export default {
         syncAccount: false,
         remark: undefined
       }
+      this.editOrigin = null
       this.hangPath = []
       // 弹窗未打开时不要 resetFields：ElementUI 会对 undefined 调 indexOf 直接炸
       // 整表单已赋默认值，只需清校验；打开后再 nextTick 清一次更稳
@@ -997,6 +996,36 @@ export default {
     },
     dialogFormValue() {
       return { ...this.form }
+    },
+    snapshotEditFields(form) {
+      const text = value => value == null ? '' : String(value).trim()
+      return {
+        username: text(form.username),
+        nickname: text(form.nickname),
+        workshopId: text(form.workshopId),
+        teamId: text(form.teamId),
+        status: text(form.status),
+        employeeRegistered: text(form.employeeRegistered),
+        cardNo: text(form.cardNo),
+        erpNo: text(form.erpNo),
+        remark: text(form.remark)
+      }
+    },
+    syncFieldsChanged() {
+      const origin = this.editOrigin
+      if (!origin) {
+        return true
+      }
+      const now = this.snapshotEditFields(this.form)
+      return ['nickname', 'cardNo', 'erpNo', 'teamId'].some(key => now[key] !== origin[key])
+    },
+    editFormChanged() {
+      const origin = this.editOrigin
+      if (!origin) {
+        return true
+      }
+      const now = this.snapshotEditFields(this.form)
+      return Object.keys(origin).some(key => now[key] !== origin[key])
     },
     handleAdd() {
       // 与人员管理一致：挂接树选系统，不强制锁死左侧当前系统
@@ -1104,6 +1133,7 @@ export default {
           remark: res.data.remark,
           apiSubSystemId: undefined
         }
+        this.editOrigin = this.snapshotEditFields(this.form)
         this.open = true
         this.title = '修改业务系统用户'
         this.markDialogPristine(this.dialogFormValue())
@@ -1142,7 +1172,7 @@ export default {
         // 「同步业务系统」只在修改弹窗出现；新增统一走「同步注册」，注册后按非空字段补推
         const syncAccount = !isAdd && !!payload.syncAccount
         // 补推判定用表单值（domainNo 是展示字段，不进 payload；新增表单没有班组）
-        const hasSyncAccount = [this.form.domainNo, this.form.cardNo, this.form.erpNo]
+        const hasSyncAccount = [this.form.nickname, this.form.domainNo, this.form.cardNo, this.form.erpNo]
           .some(value => value != null && String(value).trim() !== '')
         delete payload.apiSubSystemId
         delete payload.syncToExternal
@@ -1199,11 +1229,15 @@ export default {
             return syncSubSystemUserAccount({ id: savedId })
           }
           if (!shouldRegister) {
+            if (syncAccount && !this.syncFieldsChanged()) {
+              afterSaved(this.editFormChanged() ? '修改成功，业务系统无修改项' : '保存成功，无修改项')
+              return
+            }
             return pushAccount().then(syncRes => {
               const synced = syncRes && syncRes.data && syncRes.data.message
               afterSaved(synced || (isAdd ? '新增成功' : '修改成功'))
             }).catch(() => {
-              this.$modal.msgError('已保存在 JUMP。域账号、刷卡卡号、ERP号、班组同步到业务系统失败')
+              this.$modal.msgError('已保存在 JUMP。用户姓名、域账号、刷卡卡号、ERP号、班组同步到业务系统失败')
               this.open = false
               this.getList()
             })
@@ -1231,7 +1265,7 @@ export default {
               const synced = syncRes && syncRes.data && syncRes.data.message
               afterSaved(synced || '新增成功，已同步注册并关联外部人员')
             }).catch(() => {
-              this.$modal.msgError('人员已注册。域账号、刷卡卡号、ERP号、班组同步失败')
+              this.$modal.msgError('人员已注册。用户姓名、域账号、刷卡卡号、ERP号、班组同步失败')
               this.open = false
               this.getList()
               this.loadClientList()
@@ -1377,8 +1411,9 @@ export default {
         }
         this.openRole = false
         this.getList()
-      }).catch(() => {
-        // 具体原因由请求拦截器提示（车间角色不一致、角色已停用等）
+      }).catch(err => {
+        const detail = err && err.message && err.message !== 'error' ? ('：' + err.message) : ''
+        this.$modal.msgError('分配失败' + detail)
       }).finally(() => {
         this.roleSubmitting = false
       })
@@ -1472,7 +1507,7 @@ export default {
         const list = res.data || []
         this.externalEmployees = list
         this.externalEmployeeTip = list.length
-          ? ('共 ' + list.length + ' 人（按工号全系统查询）。请选择与本地用户名相同，或 车间编号_用户名 的人员')
+          ? ('共 ' + list.length + ' 人（按工号全系统查询）。请选择与本地用户账号相同，或 车间编号_用户账号 的人员')
           : '没有查到该工号的外部人员'
         const bare = (this.bindForm.username || '').trim()
         const workshop = (this.bindForm.workshopCode || '').trim()
