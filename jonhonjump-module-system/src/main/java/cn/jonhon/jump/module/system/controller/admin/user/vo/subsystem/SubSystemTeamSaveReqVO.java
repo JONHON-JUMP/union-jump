@@ -46,7 +46,7 @@ public class SubSystemTeamSaveReqVO {
     @Size(max = 20, message = "班组长姓名长度不能超过 20 个字符")
     private String teamLeaderName;
 
-    @Schema(description = "新增班组时是否同步到业务系统（需已配置班组新增接口）", example = "true")
+    @Schema(description = "新增：同步新增至业务系统。修改：是否把班组名称、班组长更新到业务系统", example = "true")
     private Boolean syncToExternal;
 
 }

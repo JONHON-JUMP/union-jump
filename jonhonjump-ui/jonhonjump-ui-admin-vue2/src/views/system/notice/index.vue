@@ -69,6 +69,7 @@
         </template>
       </el-table-column>
       <el-table-column label="发布部门" align="center" prop="deptName" width="140" :show-overflow-tooltip="true"/>
+      <el-table-column label="接收系统" align="center" prop="targetSystemLabel" min-width="160" :show-overflow-tooltip="true"/>
       <el-table-column label="创建者" align="center" width="100" :show-overflow-tooltip="true">
         <template v-slot="scope">
           {{ scope.row.publisherName || scope.row.creator || '-' }}
@@ -141,7 +142,19 @@
                 >{{ item.label }}
                 </el-radio>
               </el-radio-group>
-              <div class="form-tip">新增默认草稿；选「已发布」保存后普通用户即可在工作台看到</div>
+              <div class="form-tip">新增默认草稿。选「已发布」时必须勾选接收系统。业务用户里挂了这些系统叶子的人都能看到</div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="接收系统">
+              <el-checkbox-group v-if="systemOptions.length" v-model="form.leafKeys">
+                <el-checkbox v-for="item in systemOptions" :key="leafKey(item)" :label="leafKey(item)">{{ item.name }}</el-checkbox>
+              </el-checkbox-group>
+              <div v-if="systemOptions.length">
+                <el-button type="text" @click="selectAllLeaves">全选</el-button>
+                <el-button type="text" @click="clearLeaves">取消</el-button>
+              </div>
+              <div v-else class="form-tip">当前角色没有可管的系统叶子</div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -170,6 +183,7 @@ import {
   delNotice,
   getNotice,
   listNotice,
+  listNoticeTargetSystems,
   updateNotice,
   delNoticeList,
   publishNotice,
@@ -218,6 +232,7 @@ export default {
         createTime: []
       },
       form: {},
+      systemOptions: [],
       rules: {
         title: [
           { required: true, message: '通知标题不能为空', trigger: 'blur' }
@@ -288,6 +303,7 @@ export default {
         type: undefined,
         content: undefined,
         status: NOTICE_STATUS.DRAFT,
+        leafKeys: [],
         attachmentUrls: ''
       }
       this.resetForm('form')
@@ -300,10 +316,42 @@ export default {
       this.resetForm('queryForm')
       this.handleQuery()
     },
+    leafKey(item) {
+      if (!item) {
+        return ''
+      }
+      return item.subSystemId + '|' + (item.workshopCode || '')
+    },
+    selectAllLeaves() {
+      this.form.leafKeys = this.systemOptions.map(item => this.leafKey(item))
+    },
+    clearLeaves() {
+      this.form.leafKeys = []
+    },
+    parseLeafKey(key) {
+      const text = key == null ? '' : String(key)
+      const splitAt = text.indexOf('|')
+      return {
+        subSystemId: Number(splitAt < 0 ? text : text.slice(0, splitAt)),
+        workshopCode: splitAt < 0 ? '' : text.slice(splitAt + 1)
+      }
+    },
+    loadTargetSystems() {
+      return listNoticeTargetSystems().then(res => {
+        this.systemOptions = res.data || []
+      }).catch(() => {
+        this.systemOptions = []
+      })
+    },
     handleAdd() {
       this.reset()
-      this.open = true
-      this.title = '添加通知'
+      this.loadTargetSystems().then(() => {
+        if (this.systemOptions.length === 1) {
+          this.form.leafKeys = [this.leafKey(this.systemOptions[0])]
+        }
+        this.open = true
+        this.title = '添加通知'
+      })
     },
     handlePreview(row) {
       this.$router.push({
@@ -314,10 +362,11 @@ export default {
     handleUpdate(row) {
       this.reset()
       const id = row.id
-      getNotice(id).then(response => {
+      Promise.all([getNotice(id), this.loadTargetSystems()]).then(([response]) => {
         const data = response.data || {}
         this.form = {
           ...data,
+          leafKeys: (data.targetLeaves || []).map(item => this.leafKey(item)),
           status: data.status === NOTICE_STATUS.DELETED ? NOTICE_STATUS.DRAFT : data.status,
           attachmentUrls: (data.attachments || []).map(item => item.url).join(',')
         }
@@ -330,11 +379,18 @@ export default {
         if (!valid) {
           return
         }
+        const leafKeys = this.form.leafKeys || []
+        if (this.form.status === NOTICE_STATUS.PUBLISHED && !leafKeys.length) {
+          this.$modal.msgWarning('请选择接收系统')
+          return
+        }
         const payload = {
           ...this.form,
+          targetLeaves: leafKeys.map(key => this.parseLeafKey(key)),
           attachments: this.buildAttachments(this.form.attachmentUrls)
         }
         delete payload.attachmentUrls
+        delete payload.leafKeys
         const req = this.form.id !== undefined ? updateNotice(payload) : addNotice(payload)
         req.then(() => {
           this.$modal.msgSuccess(this.form.id !== undefined ? '修改成功' : '新增成功')
@@ -360,7 +416,7 @@ export default {
       return cleanUrl.slice(cleanUrl.lastIndexOf('/') + 1) || '附件'
     },
     handlePublish(row) {
-      this.$modal.confirm('确认发布该通知？发布后普通用户可在工作台看到。').then(() => {
+      this.$modal.confirm('确认发布该通知？发布后，业务用户里挂了这些系统叶子的人可在工作台看到。').then(() => {
         return publishNotice(row.id)
       }).then(() => {
         this.getList()

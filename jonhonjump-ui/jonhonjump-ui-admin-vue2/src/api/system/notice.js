@@ -9,6 +9,22 @@ export function listNotice(query) {
   })
 }
 
+// 当前用户可发布到的业务系统
+export function listNoticeTargetSystems() {
+  return request({
+    url: '/system/notice/target-system-list',
+    method: 'get'
+  })
+}
+
+// 标为已读
+export function markNoticeRead(noticeId) {
+  return request({
+    url: '/system/notice/read?id=' + noticeId,
+    method: 'put'
+  })
+}
+
 // 查询工作台/我的通知列表（仅已发布）
 export function listNoticeWorkbench(query) {
   return request({

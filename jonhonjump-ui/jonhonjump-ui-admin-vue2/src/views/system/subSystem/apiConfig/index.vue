@@ -158,7 +158,7 @@
               <div class="form-tip" v-else-if="editApi.purpose === 'update'">修改人员，也用于同步域账号、刷卡卡号、ERP号。请求参数与本页「修改」一致，含 domainName、cardNo、erpNo</div>
               <div class="form-tip" v-else-if="editApi.purpose === 'role_update'">修改角色接口。页面上的修改只改 JUMP，不会调用本接口</div>
               <div class="form-tip" v-else-if="editApi.purpose === 'team_create'">新增班组并勾选同步时调用（Camstar 为 addOrUpdateTeam）</div>
-              <div class="form-tip" v-else-if="editApi.purpose === 'team_update'">修改班组接口。页面上的修改只改 JUMP，不会调用本接口</div>
+              <div class="form-tip" v-else-if="editApi.purpose === 'team_update'">修改班组并勾选「是否更新数据至业务系统」时调用（Camstar 同为 addOrUpdateTeam）。业务叶子需单独绑定「修改班组」，不借用查询或新增</div>
             </el-form-item>
             <el-form-item label="启用">
               <el-switch v-model="editApi.enabled" />

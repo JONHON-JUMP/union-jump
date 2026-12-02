@@ -77,7 +77,7 @@
               size="mini"
               :disabled="checkedIds.length === 0"
               @click="handleDeleteBatch"
-              v-hasPermi="['sub-system:menu:delete']"
+              v-if="isSuperAdmin"
             >批量删除</el-button>
           </el-col>
           <el-col :span="1.5">
@@ -104,7 +104,7 @@
                   :default-expand-all="isExpandAll"
                   :tree-props="{children: 'children', hasChildren: 'hasChildren'}"
                   @selection-change="handleRowCheckboxChange">
-          <el-table-column type="selection" width="55"/>
+          <el-table-column v-if="isSuperAdmin" type="selection" width="55"/>
           <el-table-column prop="name" label="菜单名称" :show-overflow-tooltip="true" width="200"/>
           <el-table-column prop="icon" label="图标" align="center" width="80">
             <template v-slot="scope">
@@ -364,6 +364,10 @@ export default {
     }
   },
   computed: {
+    isSuperAdmin() {
+      const roles = (this.$store.getters && this.$store.getters.roles) || []
+      return roles.includes('super_admin')
+    },
     menuTypeDictDatas() {
       return getDictDatas(DICT_TYPE.SYSTEM_MENU_TYPE)
     },

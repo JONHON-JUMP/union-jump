@@ -186,6 +186,8 @@ public interface ErrorCodeConstants {
     ErrorCode NOTICE_PUBLISH_FAIL = new ErrorCode(1_002_008_004, "仅草稿状态的通知可发布");
     ErrorCode NOTICE_REVOKE_FAIL = new ErrorCode(1_002_008_005, "仅已发布的通知可撤回");
     ErrorCode NOTICE_DELETE_FAIL = new ErrorCode(1_002_008_006, "通知删除失败");
+    ErrorCode NOTICE_DEPT_REQUIRED = new ErrorCode(1_002_008_007, "请选择接收系统");
+    ErrorCode NOTICE_DEPT_FORBIDDEN = new ErrorCode(1_002_008_008, "接收系统超出当前角色可管的系统叶子");
     ErrorCode FAQ_NOT_FOUND = new ErrorCode(1_002_009_001, "常见QA不存在");
     ErrorCode FAQ_STATUS_INVALID = new ErrorCode(1_002_009_002, "常见QA状态不正确");
     ErrorCode FAQ_CANNOT_EDIT_DELETED = new ErrorCode(1_002_009_003, "已删除的常见QA不可修改");

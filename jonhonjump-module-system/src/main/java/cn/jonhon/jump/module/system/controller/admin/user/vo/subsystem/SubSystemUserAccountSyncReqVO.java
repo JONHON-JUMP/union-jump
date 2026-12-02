@@ -19,4 +19,7 @@ public class SubSystemUserAccountSyncReqVO {
     @Schema(description = "本次同步的 ERP 账号。不传则不同步 ERP，只同步域账号和刷卡卡号", example = "10086")
     private String erpNo;
 
+    @Schema(description = "本次把班组从有值改成空。为 true 且挂接上的班组已空时，向业务系统清空该人员班组")
+    private Boolean clearTeam;
+
 }

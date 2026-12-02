@@ -1,7 +1,13 @@
 <template>
   <div v-loading="loading" class="notify-detail-page">
     <article v-if="detail.id" class="notify-detail-card">
-      <h1 class="notify-detail-title">{{ detail.title }}</h1>
+      <div class="notify-detail-heading" :class="{ 'has-read': fromNotice && detail.canRead }">
+        <h1 class="notify-detail-title">{{ detail.title }}</h1>
+        <div v-if="fromNotice && detail.canRead" class="notify-detail-read">
+          <el-button v-if="detail.read" disabled>确认已阅</el-button>
+          <el-button v-else type="primary" :loading="reading" @click="markRead">确认已阅</el-button>
+        </div>
+      </div>
 
       <div class="notify-detail-meta">
         <div class="notify-detail-meta__item">
@@ -54,7 +60,7 @@
 <script>
 import axios from 'axios'
 import { getAccessToken } from '@/utils/auth'
-import { getAppNotice, getNotice } from '@/api/system/notice'
+import { getAppNotice, getNotice, markNoticeRead } from '@/api/system/notice'
 import { getMyNotifyMessageDetail } from '@/api/system/notify/message'
 import { checkPermi } from '@/utils/permission'
 
@@ -63,6 +69,7 @@ export default {
   data() {
     return {
       loading: false,
+      reading: false,
       detail: {}
     }
   },
@@ -72,6 +79,11 @@ export default {
         return
       }
       this.loadDetail()
+    }
+  },
+  computed: {
+    fromNotice() {
+      return !!this.$route.query.noticeId
     }
   },
   created() {
@@ -100,6 +112,21 @@ export default {
         this.detail = {}
       }).finally(() => {
         this.loading = false
+      })
+    },
+    markRead() {
+      const noticeId = this.$route.query.noticeId
+      if (!noticeId || this.reading || this.detail.read) {
+        return
+      }
+      this.reading = true
+      markNoticeRead(noticeId).then(() => {
+        this.detail = { ...this.detail, read: true }
+        this.$message.success('已标为已读，工作台不再展示')
+      }).catch(() => {
+        // 失败原因（范围外、网络错误）由请求拦截器统一提示
+      }).finally(() => {
+        this.reading = false
       })
     },
     loadNoticeById(noticeId) {
@@ -167,13 +194,26 @@ export default {
   box-shadow: 0 4px 18px rgba(16, 35, 62, .05);
 }
 
-.notify-detail-title {
+.notify-detail-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   margin: 0 0 32px;
+}
+
+.notify-detail-title {
+  margin: 0;
   color: #087ce5;
   font-size: 32px;
   font-weight: 700;
   line-height: 1.45;
   text-align: center;
+}
+
+.notify-detail-heading.has-read .notify-detail-title {
+  padding: 0 128px;
 }
 
 .notify-detail-meta {
@@ -194,6 +234,14 @@ export default {
 .notify-detail-meta__item .label {
   color: #7a8ea8;
   font-size: 13px;
+}
+
+.notify-detail-read {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  margin: 0;
+  transform: translateY(-50%);
 }
 
 .notify-detail-meta__item .value {
@@ -305,6 +353,10 @@ export default {
 
   .notify-detail-title {
     font-size: 22px;
+  }
+
+  .notify-detail-heading.has-read .notify-detail-title {
+    padding: 0 108px;
   }
 }
 </style>

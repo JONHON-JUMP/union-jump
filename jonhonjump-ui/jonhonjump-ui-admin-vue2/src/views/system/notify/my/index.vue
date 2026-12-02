@@ -88,6 +88,16 @@
 
       </el-table-column>
 
+      <el-table-column label="状态" align="center" width="90">
+
+        <template v-slot="scope">
+
+          <span>{{ scope.row.read ? '已读' : '未读' }}</span>
+
+        </template>
+
+      </el-table-column>
+
       <el-table-column label="发布人" align="center" prop="publisherName" width="120" :show-overflow-tooltip="true">
 
         <template v-slot="scope">
@@ -169,6 +179,8 @@ export default {
         deptName: null,
 
         type: null,
+
+        includeRead: true,
 
         createTime: []
 

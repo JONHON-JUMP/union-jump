@@ -352,6 +352,96 @@ public class SubSystemApiConfigServiceImpl implements SubSystemApiConfigService 
 
     @Override
     public Map<String, String> queryExternalTeams(Long subSystemId, String workshopCode, String teamCode) {
+        JsonNode rows = fetchTeamRows(subSystemId, workshopCode, teamCode);
+        Map<String, String> codeToName = new HashMap<>();
+        if (rows == null) {
+            return codeToName;
+        }
+        for (JsonNode row : rows) {
+            if (row == null || !row.isObject()) {
+                continue;
+            }
+            // getTeamInfo 返回 teamCode/teamName；getTeamComboByFactory 是 TEAMID/TEAMNAME
+            String rowTeamCode = firstText(row, "teamCode", "TeamCode", "TEAMCODE", "teamId", "TEAMID");
+            String rowTeamName = firstText(row, "teamName", "TeamName", "TEAMNAME");
+            if (StrUtil.isNotBlank(rowTeamCode)) {
+                codeToName.put(rowTeamCode.trim(), StrUtil.trimToEmpty(rowTeamName));
+            }
+        }
+        return codeToName;
+    }
+
+    @Override
+    public Map<String, String> queryExternalTeamDetail(Long subSystemId, String workshopCode, String teamCode) {
+        if (StrUtil.isBlank(teamCode)) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组编码不能为空");
+        }
+        JsonNode rows = fetchTeamRows(subSystemId, workshopCode, teamCode);
+        if (rows == null) {
+            return null;
+        }
+        String wanted = teamCode.trim();
+        for (JsonNode row : rows) {
+            if (row == null || !row.isObject()) {
+                continue;
+            }
+            String rowTeamCode = firstText(row, "teamCode", "TeamCode", "TEAMCODE", "teamId", "TEAMID");
+            if (!wanted.equals(StrUtil.trim(rowTeamCode))) {
+                continue;
+            }
+            Map<String, String> detail = new LinkedHashMap<>();
+            detail.put("teamCode", wanted);
+            detail.put("teamName", firstText(row, "teamName", "TeamName", "TEAMNAME"));
+            detail.put("workshopCode", StrUtil.blankToDefault(
+                    firstText(row, "workshopCode", "WorkshopCode", "WORKSHOPCODE"), StrUtil.trimToEmpty(workshopCode)));
+            detail.put("dispatcherCode", firstText(row, "dispatcherCode", "DispatcherCode", "DISPATCHERCODE"));
+            detail.put("checkerCode", firstText(row, "checkerCode", "CheckerCode", "CHECKERCODE"));
+            detail.put("monitorCode", firstText(row, "monitorCode", "MonitorCode", "MONITORCODE"));
+            detail.put("teamAbility", firstText(row, "teamAbility", "TeamAbility", "PROCESSABILITY"));
+            detail.put("deliveryCenter", firstText(row, "deliveryCenter", "DeliveryCenter", "DELIVERYCENTER"));
+            return detail;
+        }
+        return null;
+    }
+
+    @Override
+    public void pushExternalTeamCreate(Long subSystemId, String workshopCode, String teamCode, String teamName) {
+        if (StrUtil.isBlank(teamCode)) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组编码不能为空");
+        }
+        Map<String, Object> item = new HashMap<>();
+        item.put("teamCode", teamCode.trim());
+        item.put("teamName", teamName);
+        if (StrUtil.isNotBlank(workshopCode)) {
+            item.put("workshopCode", workshopCode.trim());
+        }
+        executeExternalPush(subSystemId, ApiEndpointSpecs.TEAM_CREATE, "team_create",
+                "班组新增", Collections.singletonList(item));
+    }
+
+    @Override
+    public void pushExternalTeamUpdate(Long subSystemId, Map<String, String> team) {
+        if (team == null || StrUtil.isBlank(team.get("teamCode"))) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组编码不能为空");
+        }
+        if (StrUtil.isBlank(team.get("teamName"))) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组名称不能为空");
+        }
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("teamCode", team.get("teamCode").trim());
+        item.put("teamName", team.get("teamName").trim());
+        item.put("workshopCode", StrUtil.nullToEmpty(team.get("workshopCode")));
+        item.put("dispatcherCode", StrUtil.nullToEmpty(team.get("dispatcherCode")));
+        item.put("checkerCode", StrUtil.nullToEmpty(team.get("checkerCode")));
+        item.put("monitorCode", StrUtil.nullToEmpty(team.get("monitorCode")));
+        item.put("teamAbility", StrUtil.nullToEmpty(team.get("teamAbility")));
+        item.put("deliveryCenter", StrUtil.nullToEmpty(team.get("deliveryCenter")));
+        executeExternalPush(subSystemId, ApiEndpointSpecs.TEAM_UPDATE, "team_update",
+                "班组修改", Collections.singletonList(item));
+    }
+
+    /** getTeamInfo：车间编号 + 可选班组编码。空条件不传，避免对方滤成 0 条。 */
+    private JsonNode fetchTeamRows(Long subSystemId, String workshopCode, String teamCode) {
         SubSystemApiConfigDO config = subSystemApiConfigMapper.selectBySubSystemId(subSystemId);
         if (config == null) {
             throw exception(SUB_SYSTEM_API_CONFIG_NOT_EXISTS);
@@ -365,7 +455,6 @@ public class SubSystemApiConfigServiceImpl implements SubSystemApiConfigService 
         if (!endpoint.isEnabled()) {
             throw exception(SUB_SYSTEM_API_ENDPOINT_DISABLED, "team_query");
         }
-        // 与角色查询一致：固定 POST + JSON 绑定参数；空条件不传避免滤成 0 条
         endpoint.setMethod("POST");
         Map<String, Object> body = new HashMap<>();
         if (StrUtil.isNotBlank(workshopCode)) {
@@ -394,37 +483,7 @@ public class SubSystemApiConfigServiceImpl implements SubSystemApiConfigService 
         if (rows == null && resp.path("data").isObject()) {
             rows = firstArray(resp.get("data"), "rows", "Rows", "list", "data");
         }
-        Map<String, String> codeToName = new HashMap<>();
-        if (rows == null) {
-            return codeToName;
-        }
-        for (JsonNode row : rows) {
-            if (row == null || !row.isObject()) {
-                continue;
-            }
-            // getTeamInfo 返回 teamCode/teamName；getTeamComboByFactory 是 TEAMID/TEAMNAME
-            String rowTeamCode = firstText(row, "teamCode", "TeamCode", "TEAMCODE", "teamId", "TEAMID");
-            String rowTeamName = firstText(row, "teamName", "TeamName", "TEAMNAME");
-            if (StrUtil.isNotBlank(rowTeamCode)) {
-                codeToName.put(rowTeamCode.trim(), StrUtil.trimToEmpty(rowTeamName));
-            }
-        }
-        return codeToName;
-    }
-
-    @Override
-    public void pushExternalTeamCreate(Long subSystemId, String workshopCode, String teamCode, String teamName) {
-        if (StrUtil.isBlank(teamCode)) {
-            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组编码不能为空");
-        }
-        Map<String, Object> item = new HashMap<>();
-        item.put("teamCode", teamCode.trim());
-        item.put("teamName", teamName);
-        if (StrUtil.isNotBlank(workshopCode)) {
-            item.put("workshopCode", workshopCode.trim());
-        }
-        executeExternalPush(subSystemId, ApiEndpointSpecs.TEAM_CREATE, "team_create",
-                "班组新增", Collections.singletonList(item));
+        return rows;
     }
 
     /**

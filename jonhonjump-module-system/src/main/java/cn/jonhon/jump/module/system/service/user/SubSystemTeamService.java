@@ -21,7 +21,10 @@ public interface SubSystemTeamService {
 
     SubSystemTeamCreateRespVO createSubSystemTeam(SubSystemTeamSaveReqVO createReqVO);
 
-    void updateSubSystemTeam(SubSystemTeamSaveReqVO updateReqVO);
+    /**
+     * @return 给页面的提示。空表示普通「修改成功」
+     */
+    String updateSubSystemTeam(SubSystemTeamSaveReqVO updateReqVO);
 
     void deleteSubSystemTeam(Long id);
 

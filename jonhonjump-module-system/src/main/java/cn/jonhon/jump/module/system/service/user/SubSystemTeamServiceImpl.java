@@ -23,6 +23,7 @@ import cn.jonhon.jump.module.system.dal.mysql.user.SubSystemMapper;
 import cn.jonhon.jump.module.system.dal.mysql.user.SubSystemTeamMapper;
 import cn.jonhon.jump.module.system.dal.mysql.user.SubSystemUsersMapper;
 import cn.jonhon.jump.module.system.enums.user.LeafApiSceneEnum;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -161,25 +162,77 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
             team.setExternalRegistered("0");
         }
         subSystemTeamMapper.insert(team);
+        // 新增同步链路没带班组长：对方刚建好的班组 monitorCode 是空的。
+        // 本地落库成功后再补推一次（与修改链路同一套「查原值→填 monitorCode→回写」模式），
+        // 失败不回滚本地，只把原因带回页面
+        if (syncedWithCode && createReqVO.getTeamLeaderId() != null) {
+            try {
+                pushLeaderToExternal(createReqVO.getSubSystemId(), createReqVO.getWorkshopCode(),
+                        createReqVO.getTeamCode(), createReqVO.getTeamLeaderId());
+            } catch (ServiceException ex) {
+                String reason = "班组长未能同步到业务系统：" + StrUtil.blankToDefault(ex.getMessage(), "同步失败")
+                        + "。可稍后在【修改】里再次勾选同步。";
+                warnMessage = warnMessage == null ? reason : warnMessage + "；" + reason;
+            }
+        }
         SubSystemTeamCreateRespVO resp = new SubSystemTeamCreateRespVO();
         resp.setId(team.getId());
         resp.setWarnMessage(warnMessage);
         return resp;
     }
 
+    /**
+     * 只把班组长推到对方班组（monitorCode）。先查回对方现状，
+     * 调度、检验、班组能力、交付中心原样写回，避免全量覆盖语义把已有值清空。
+     * 与修改链路一致：查询走 TEAM_QUERY 叶子绑定，推送走 TEAM_UPDATE 叶子绑定（未配置时由
+     * pushExternalTeamUpdate 内部回退新增接口）。
+     */
+    private void pushLeaderToExternal(Long subSystemId, String workshopCode, String teamCode, Long teamLeaderId) {
+        Long queryApiId = leafApiBindingService.requireApiSubSystemId(
+                subSystemId, workshopCode, LeafApiSceneEnum.TEAM_QUERY);
+        Long updateApiId = leafApiBindingService.requireApiSubSystemId(
+                subSystemId, workshopCode, LeafApiSceneEnum.TEAM_UPDATE);
+        Map<String, String> current = subSystemApiConfigService.queryExternalTeamDetail(
+                queryApiId, workshopCode, teamCode);
+        if (current == null) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR,
+                    "业务系统未找到班组编码【" + teamCode + "】");
+        }
+        SubSystemUsersDO leader = subSystemUsersMapper.selectById(teamLeaderId);
+        if (leader == null || StrUtil.isBlank(leader.getUsername())) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组长没有用户账号，无法同步到业务系统");
+        }
+        Map<String, String> payload = new java.util.LinkedHashMap<>();
+        payload.put("teamCode", teamCode);
+        payload.put("workshopCode", StrUtil.blankToDefault(current.get("workshopCode"), workshopCode));
+        payload.put("dispatcherCode", StrUtil.nullToEmpty(current.get("dispatcherCode")));
+        payload.put("checkerCode", StrUtil.nullToEmpty(current.get("checkerCode")));
+        payload.put("teamAbility", StrUtil.nullToEmpty(current.get("teamAbility")));
+        payload.put("deliveryCenter", StrUtil.nullToEmpty(current.get("deliveryCenter")));
+        payload.put("teamName", StrUtil.blankToDefault(current.get("teamName"), teamCode));
+        payload.put("monitorCode", leader.getUsername().trim());
+        subSystemApiConfigService.pushExternalTeamUpdate(updateApiId, payload);
+    }
+
     @Override
-    public void updateSubSystemTeam(SubSystemTeamSaveReqVO updateReqVO) {
+    public String updateSubSystemTeam(SubSystemTeamSaveReqVO updateReqVO) {
         SubSystemTeamDO team = validateSubSystemTeamExists(updateReqVO.getId());
         validateSubSystemExists(updateReqVO.getSubSystemId());
         validateDeptIfPresent(updateReqVO.getDeptId());
         updateReqVO.setWorkshopCode(requireWorkshopCode(updateReqVO.getWorkshopCode()));
+        updateReqVO.setTeamName(StrUtil.trim(updateReqVO.getTeamName()));
         if (StrUtil.isBlank(updateReqVO.getTeamCode())) {
             throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组编码不能为空");
         }
         validateTeamDuplicate(updateReqVO.getSubSystemId(), updateReqVO.getTeamName(),
                 updateReqVO.getTeamCode(), updateReqVO.getId());
+        String oldName = StrUtil.trim(team.getTeamName());
+        Long oldLeaderId = team.getTeamLeaderId();
+        String oldWorkshop = StrUtil.trimToEmpty(team.getWorkshopCode());
+        String oldTeamCode = StrUtil.trimToEmpty(team.getTeamCode());
+        String oldDescription = StrUtil.trimToEmpty(team.getDescription());
+        boolean wasLinked = "1".equals(team.getExternalRegistered());
         fillTeamLeaderName(updateReqVO);
-        // 修改只写 JUMP，不推业务系统
 
         SubSystemTeamDO updateObj = BeanUtils.toBean(updateReqVO, SubSystemTeamDO.class);
         // 系统归属不变；部门、车间编号写在班组自身
@@ -193,6 +246,82 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
             resetTeamCodeIfNoReferences(team, updateObj, updateReqVO.getTeamName());
         }
         subSystemTeamMapper.updateById(updateObj);
+        if (updateReqVO.getTeamLeaderId() == null) {
+            subSystemTeamMapper.update(null, new LambdaUpdateWrapper<SubSystemTeamDO>()
+                    .eq(SubSystemTeamDO::getId, updateReqVO.getId())
+                    .set(SubSystemTeamDO::getTeamLeaderId, null)
+                    .set(SubSystemTeamDO::getTeamLeaderName, null));
+        }
+        if (!Boolean.TRUE.equals(updateReqVO.getSyncToExternal())) {
+            return null;
+        }
+        return syncTeamChangeToExternal(updateReqVO, team.getSubSystemId(), oldName, oldLeaderId,
+                oldWorkshop, oldTeamCode, oldDescription, wasLinked);
+    }
+
+    /**
+     * 勾选同步时，只把班组名称、班组长推到 Camstar。先按原车间和班组编码查出现状，
+     * 调度、检验、班组能力、交付中心原样写回。名称和班组长都没变时不调用对方接口。
+     */
+    private String syncTeamChangeToExternal(SubSystemTeamSaveReqVO updateReqVO, Long subSystemId,
+                                            String oldName, Long oldLeaderId, String oldWorkshop,
+                                            String oldTeamCode, String oldDescription, boolean wasLinked) {
+        String newName = StrUtil.trim(updateReqVO.getTeamName());
+        boolean nameChanged = !StrUtil.equals(oldName, newName);
+        boolean leaderChanged = !ObjectUtil.equal(oldLeaderId, updateReqVO.getTeamLeaderId());
+        boolean workshopChanged = !StrUtil.equals(oldWorkshop, StrUtil.trimToEmpty(updateReqVO.getWorkshopCode()));
+        boolean descriptionChanged = !StrUtil.equals(oldDescription, StrUtil.trimToEmpty(updateReqVO.getDescription()));
+        if (!nameChanged && !leaderChanged) {
+            if (!workshopChanged && !descriptionChanged) {
+                return "保存成功，无修改项";
+            }
+            if (wasLinked && workshopChanged) {
+                return "修改成功，业务系统无修改项。修改车间编号后已解除外部关联";
+            }
+            return "修改成功，业务系统无修改项";
+        }
+        if (!wasLinked || StrUtil.isBlank(oldTeamCode)) {
+            return "未关联外部班组，班组名称和班组长只保存在 JUMP";
+        }
+        try {
+            Long queryApiId = leafApiBindingService.requireApiSubSystemId(
+                    subSystemId, oldWorkshop, LeafApiSceneEnum.TEAM_QUERY);
+            Long updateApiId = leafApiBindingService.requireApiSubSystemId(
+                    subSystemId, oldWorkshop, LeafApiSceneEnum.TEAM_UPDATE);
+            Map<String, String> current = subSystemApiConfigService.queryExternalTeamDetail(
+                    queryApiId, oldWorkshop, oldTeamCode);
+            if (current == null) {
+                return "JUMP 已保存，但业务系统未找到班组编码【" + oldTeamCode + "】，没有同步";
+            }
+            Map<String, String> payload = new java.util.LinkedHashMap<>();
+            payload.put("teamCode", oldTeamCode);
+            payload.put("workshopCode", StrUtil.blankToDefault(current.get("workshopCode"), oldWorkshop));
+            payload.put("dispatcherCode", StrUtil.nullToEmpty(current.get("dispatcherCode")));
+            payload.put("checkerCode", StrUtil.nullToEmpty(current.get("checkerCode")));
+            payload.put("teamAbility", StrUtil.nullToEmpty(current.get("teamAbility")));
+            payload.put("deliveryCenter", StrUtil.nullToEmpty(current.get("deliveryCenter")));
+            payload.put("teamName", newName);
+            payload.put("monitorCode", resolveLeaderUserCode(updateReqVO));
+            subSystemApiConfigService.pushExternalTeamUpdate(updateApiId, payload);
+            if (workshopChanged) {
+                return "修改成功，已同步到业务系统。修改车间编号后 JUMP 已解除外部关联";
+            }
+            return "修改成功，已同步到业务系统";
+        } catch (ServiceException ex) {
+            return "JUMP 已保存，但同步到业务系统失败：" + StrUtil.blankToDefault(ex.getMessage(), "同步失败");
+        }
+    }
+
+    /** Camstar 班组长字段 monitorCode 要人员账号，不用姓名。清空班组长时传空。 */
+    private String resolveLeaderUserCode(SubSystemTeamSaveReqVO reqVO) {
+        if (reqVO.getTeamLeaderId() == null) {
+            return "";
+        }
+        SubSystemUsersDO user = subSystemUsersMapper.selectById(reqVO.getTeamLeaderId());
+        if (user == null || StrUtil.isBlank(user.getUsername())) {
+            throw exception(SUB_SYSTEM_EMPLOYEE_API_ERROR, "班组长没有用户账号，无法同步到业务系统");
+        }
+        return user.getUsername().trim();
     }
 
     @Override
@@ -226,10 +355,13 @@ public class SubSystemTeamServiceImpl implements SubSystemTeamService {
         return users.stream().map(user -> {
             SubSystemUsersSimpleRespVO vo = new SubSystemUsersSimpleRespVO();
             vo.setId(user.getId());
-            AdminUserDO mainUser = mainUserMap.get(user.getMainUserId());
-            if (mainUser != null) {
-                vo.setNickname(mainUser.getNickname());
+            vo.setUsername(StrUtil.trimToNull(user.getUsername()));
+            String nickname = StrUtil.trimToNull(user.getNickname());
+            if (nickname == null) {
+                AdminUserDO mainUser = mainUserMap.get(user.getMainUserId());
+                nickname = mainUser == null ? null : StrUtil.trimToNull(mainUser.getNickname());
             }
+            vo.setNickname(nickname);
             return vo;
         }).collect(Collectors.toList());
     }

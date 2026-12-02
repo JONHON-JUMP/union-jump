@@ -34,4 +34,7 @@ public class NoticeSaveReqVO {
     @Schema(description = "附件列表")
     private List<NotifyMessageAttachmentVO> attachments;
 
+    @Schema(description = "接收系统叶子。发布时至少选一个当前角色可管的叶子")
+    private List<NoticeTargetSystemRespVO> targetLeaves;
+
 }

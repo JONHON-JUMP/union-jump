@@ -84,8 +84,12 @@ public class SubSystemTeamController {
     @Operation(summary = "更新外部系统班组")
     @PreAuthorize("@ss.hasPermission('sub-system:team:update')")
     public CommonResult<Boolean> updateSubSystemTeam(@Valid @RequestBody SubSystemTeamSaveReqVO updateReqVO) {
-        subSystemTeamService.updateSubSystemTeam(updateReqVO);
-        return success(true);
+        String message = subSystemTeamService.updateSubSystemTeam(updateReqVO);
+        CommonResult<Boolean> result = success(true);
+        if (StrUtil.isNotBlank(message)) {
+            result.setMsg(message);
+        }
+        return result;
     }
 
     @DeleteMapping("/delete")

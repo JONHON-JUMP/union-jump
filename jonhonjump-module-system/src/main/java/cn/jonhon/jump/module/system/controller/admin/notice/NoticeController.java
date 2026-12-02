@@ -4,10 +4,10 @@ import cn.jonhon.jump.framework.common.pojo.CommonResult;
 import cn.jonhon.jump.framework.common.pojo.PageResult;
 import cn.jonhon.jump.framework.common.util.object.BeanUtils;
 import cn.jonhon.jump.module.system.controller.admin.notice.vo.NoticePageReqVO;
+import cn.jonhon.jump.module.system.controller.admin.notice.vo.NoticeTargetSystemRespVO;
 import cn.jonhon.jump.module.system.controller.admin.notice.vo.NoticeRespVO;
 import cn.jonhon.jump.module.system.controller.admin.notice.vo.NoticeSaveReqVO;
 import cn.jonhon.jump.module.system.dal.dataobject.notice.NoticeDO;
-import cn.jonhon.jump.module.system.enums.notice.NoticeStatusEnum;
 import cn.jonhon.jump.module.system.service.notice.NoticeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -91,11 +91,26 @@ public class NoticeController {
     }
 
     @GetMapping("/workbench-page")
-    @Operation(summary = "获得工作台通知分页", description = "普通用户仅可见已发布通知")
+    @Operation(summary = "获得工作台通知分页", description = "仅可见已发布且接收范围内的通知。默认不含已读，includeRead=true 时给我的站内信")
     public CommonResult<PageResult<NoticeRespVO>> getNoticeWorkbenchPage(@Validated NoticePageReqVO pageReqVO) {
-        pageReqVO.setStatus(NoticeStatusEnum.PUBLISHED.getStatus());
-        PageResult<NoticeDO> pageResult = noticeService.getNoticePage(pageReqVO);
+        PageResult<NoticeDO> pageResult = noticeService.getWorkbenchPage(pageReqVO,
+                Boolean.TRUE.equals(pageReqVO.getIncludeRead()));
         return success(BeanUtils.toBean(pageResult, NoticeRespVO.class));
+    }
+
+    @GetMapping("/target-system-list")
+    @Operation(summary = "获得当前用户可发布到的系统叶子")
+    @PreAuthorize("@ss.hasPermission('system:notice:create') || @ss.hasPermission('system:notice:update')")
+    public CommonResult<List<NoticeTargetSystemRespVO>> getTargetSystemList() {
+        return success(noticeService.getTargetSystemOptions());
+    }
+
+    @PutMapping("/read")
+    @Operation(summary = "把通知标为已读")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    public CommonResult<Boolean> markNoticeRead(@RequestParam("id") Long id) {
+        noticeService.markNoticeRead(id);
+        return success(true);
     }
 
     @GetMapping("/app-get")

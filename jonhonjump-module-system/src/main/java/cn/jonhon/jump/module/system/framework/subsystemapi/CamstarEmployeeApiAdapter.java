@@ -208,16 +208,17 @@ public class CamstarEmployeeApiAdapter implements SubSystemEmployeeApi {
     /**
      * 同步用户姓名/域账号/刷卡卡号/ERP号/班组。Camstar 没有单独的账号接口，这几项就在「修改人员」
      * addOrUpdateUser 里。该接口是全量覆盖，所以先查出人员原样回写，只替换本次要同步的非空字段，
-     * 不传 password，避免把角色、菜单、工位清掉或重置密码。班组只同步非空值：
-     * 花名册清空班组不会同步删除人员-班组关系（防误操作，需调组时另在对方系统处理）。
+     * 不传 password，避免把角色、菜单、工位清掉或重置密码。班组有值才覆盖；
+     * clearTeam 为 true 时把 teamCode 写成空串，Camstar 会按空班组删除人员班组关系。
      */
     @Override
     public void updateUserAccount(SubSystemEmployeeDTO employee) {
         requireEnabled(queryEndpoint, "查询");
         requireEnabled(updateEndpoint, "修改人员");
+        boolean clearTeam = Boolean.TRUE.equals(employee.getClearTeam());
         if (StrUtil.isBlank(employee.getUserName()) && StrUtil.isBlank(employee.getDomainName())
                 && StrUtil.isBlank(employee.getCardNo()) && StrUtil.isBlank(employee.getErpNo())
-                && StrUtil.isBlank(employee.getTeamCode())) {
+                && StrUtil.isBlank(employee.getTeamCode()) && !clearTeam) {
             throw new ExternalApiException("用户姓名、域账号、刷卡卡号、ERP号、班组至少填写一个");
         }
         JsonNode matched = findEmployeeByUserCode(employee.getUserCode());
@@ -243,8 +244,12 @@ public class CamstarEmployeeApiAdapter implements SubSystemEmployeeApi {
         putIfNotBlank(item, "domainName", employee.getDomainName());
         putIfNotBlank(item, "cardNo", employee.getCardNo());
         putIfNotBlank(item, "erpNo", employee.getErpNo());
-        // 班组编码即 Camstar TEAM 主键，直接按编码调组
-        putIfNotBlank(item, "teamCode", employee.getTeamCode());
+        // 班组编码即 Camstar TEAM 主键。清空必须传空串，不传会把查出来的原班组再写回去
+        if (clearTeam) {
+            item.put("teamCode", "");
+        } else {
+            putIfNotBlank(item, "teamCode", employee.getTeamCode());
+        }
         JsonNode resp = executeWithRelogin(updateEndpoint, Collections.singletonList(item));
         checkSuccess(resp);
     }

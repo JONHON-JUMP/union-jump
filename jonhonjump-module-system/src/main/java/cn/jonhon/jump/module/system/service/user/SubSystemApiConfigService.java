@@ -81,9 +81,23 @@ public interface SubSystemApiConfigService {
     Map<String, String> queryExternalTeams(Long subSystemId, String workshopCode, String teamCode);
 
     /**
+     * 按车间编号 + 班组编码查一条班组，带回写需要的原值。
+     * 键：teamCode、teamName、workshopCode、dispatcherCode、checkerCode、monitorCode、teamAbility、deliveryCenter。
+     * 没有这条班组时返回 null。
+     */
+    Map<String, String> queryExternalTeamDetail(Long subSystemId, String workshopCode, String teamCode);
+
+    /**
      * 调对方「班组新增」接口（team_create / addOrUpdateTeam）。
      * 现有新增把 teamName 写成对方主键，调用方应把班组名称同时放在 teamCode 里，避免命中别的班组后被改掉。
      */
     void pushExternalTeamCreate(Long subSystemId, String workshopCode, String teamCode, String teamName);
+
+    /**
+     * 调对方「班组修改」接口（team_update / addOrUpdateTeam）。
+     * 只走叶子上单独绑定的修改班组接口，不借用新增接口。
+     * 调度、检验、班组能力、交付中心必须带上查回来的原值，空着也会被对方写成空。
+     */
+    void pushExternalTeamUpdate(Long subSystemId, Map<String, String> team);
 
 }

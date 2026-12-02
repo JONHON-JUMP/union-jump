@@ -314,8 +314,11 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
         dto.setCardNo(StrUtil.trimToNull(roster.getCardNo()));
         dto.setErpNo(StrUtil.trimToNull(roster.getErpNo()));
         dto.setTeamCode(StrUtil.trimToNull(roster.getTeamId()));
+        // 只有修改页明确把已有班组清空时才通知对方删人员班组关系。班组本来就是空的同步，不去动对方
+        boolean clearTeam = Boolean.TRUE.equals(reqVO.getClearTeam()) && dto.getTeamCode() == null;
+        dto.setClearTeam(clearTeam);
         if (dto.getUserName() == null && dto.getDomainName() == null && dto.getCardNo() == null
-                && dto.getErpNo() == null && dto.getTeamCode() == null) {
+                && dto.getErpNo() == null && dto.getTeamCode() == null && !clearTeam) {
             throw exception0(BAD_REQUEST.getCode(),
                     "没有可同步的用户姓名、域账号、刷卡卡号、ERP 号或班组");
         }
@@ -335,6 +338,8 @@ public class SubSystemEmployeeServiceImpl implements SubSystemEmployeeService {
         }
         if (dto.getTeamCode() != null) {
             syncedFields.add("班组");
+        } else if (clearTeam) {
+            syncedFields.add("班组（已清空）");
         }
         try {
             getApi(apiSubSystemId).updateUserAccount(dto);

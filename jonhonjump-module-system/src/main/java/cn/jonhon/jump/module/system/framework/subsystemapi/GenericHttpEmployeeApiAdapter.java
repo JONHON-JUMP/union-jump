@@ -131,12 +131,20 @@ public class GenericHttpEmployeeApiAdapter implements SubSystemEmployeeApi {
 
     @Override
     public void updateUserAccount(SubSystemEmployeeDTO employee) {
+        boolean clearTeam = Boolean.TRUE.equals(employee.getClearTeam());
         if (StrUtil.isBlank(employee.getUserName()) && StrUtil.isBlank(employee.getDomainName())
                 && StrUtil.isBlank(employee.getCardNo()) && StrUtil.isBlank(employee.getErpNo())
-                && StrUtil.isBlank(employee.getTeamCode())) {
+                && StrUtil.isBlank(employee.getTeamCode()) && !clearTeam) {
             throw new ExternalApiException("用户姓名、域账号、刷卡卡号、ERP号、班组至少需要一项有值");
         }
-        update(employee);
+        if (!clearTeam) {
+            update(employee);
+            return;
+        }
+        requireEnabled(updateEndpoint, "修改");
+        Map<String, Object> body = mapParams(toEmployeeMap(employee));
+        body.put(paramMapping.getOrDefault("teamCode", "teamCode"), "");
+        checkSuccess(doExecute(updateEndpoint, body));
     }
 
     @Override

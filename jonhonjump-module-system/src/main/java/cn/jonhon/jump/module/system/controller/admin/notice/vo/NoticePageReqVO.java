@@ -39,4 +39,7 @@ public class NoticePageReqVO extends PageParam {
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
     private LocalDateTime[] createTime;
 
+    @Schema(description = "为 true 时我的站内信包含已读。工作台不传，只看未读")
+    private Boolean includeRead;
+
 }

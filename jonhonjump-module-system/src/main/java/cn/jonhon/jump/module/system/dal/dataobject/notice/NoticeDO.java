@@ -1,6 +1,7 @@
 package cn.jonhon.jump.module.system.dal.dataobject.notice;
 
 import cn.jonhon.jump.framework.tenant.core.db.TenantBaseDO;
+import cn.jonhon.jump.module.system.controller.admin.notice.vo.NoticeTargetSystemRespVO;
 import cn.jonhon.jump.module.system.controller.admin.notify.vo.message.NotifyMessageAttachmentVO;
 import cn.jonhon.jump.module.system.enums.notify.NotifyTemplateTypeEnum;
 import com.baomidou.mybatisplus.annotation.KeySequence;
@@ -10,6 +11,7 @@ import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -57,9 +59,37 @@ public class NoticeDO extends TenantBaseDO {
      */
     private String deptName;
     /**
+     * 发布时间。工作台未读只统计用户挂上业务系统之后发布的公告。
+     */
+    private LocalDateTime publishTime;
+    /**
      * 附件列表
      */
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<NotifyMessageAttachmentVO> attachments;
+
+    /**
+     * 接收系统叶子。空表示历史公告，全员可见。
+     */
+    @TableField(exist = false)
+    private List<NoticeTargetSystemRespVO> targetLeaves;
+
+    /**
+     * 接收系统叶子名称，管理列表展示用
+     */
+    @TableField(exist = false)
+    private String targetSystemLabel;
+
+    /**
+     * 当前用户是否已读
+     */
+    @TableField(exist = false)
+    private Boolean read;
+
+    /**
+     * 当前用户是否在接收范围内，可以点已读
+     */
+    @TableField(exist = false)
+    private Boolean canRead;
 
 }

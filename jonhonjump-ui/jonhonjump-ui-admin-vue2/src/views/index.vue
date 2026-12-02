@@ -451,7 +451,8 @@ export default {
       this.workbenchLoading = true
       return listNoticeWorkbench({
         pageNo: 1,
-        pageSize: this.workbenchDisplayLimit
+        pageSize: this.workbenchDisplayLimit,
+        includeRead: false
       }).then(response => {
         const page = (response && response.data) || {}
         const list = page.list || []
@@ -954,14 +955,17 @@ button { color: inherit; }
 .workbench-panel { display: flex; height: 100%; min-height: 0; flex-direction: column; }
 .workbench-tabs-row {
   display: flex;
+  flex-shrink: 0;
   margin-top: 20px;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 .workbench-tabs-row > * + * {
   margin-left: 10px;
 }
-.workbench-tabs { display: flex; min-width: 0; flex: 1 1 auto; }
+.workbench-tabs { display: flex; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+.workbench-tabs > * { margin-top: 8px; }
 .workbench-tabs > * + * { margin-left: 7px; }
 .workbench-tabs-actions {
   display: flex;
@@ -1012,7 +1016,7 @@ button { color: inherit; }
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
-.workbench-tabs button { height: 38px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .76); border-radius: 19px; color: #4f6680; background: rgba(231, 242, 251, .72); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .18s ease, color .18s ease, transform .18s ease; }
+.workbench-tabs button { height: 38px; margin-top: 8px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .76); border-radius: 19px; color: #4f6680; background: rgba(231, 242, 251, .72); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .18s ease, color .18s ease, transform .18s ease; }
 .workbench-tabs button:hover { background: rgba(255, 255, 255, .9); }
 .workbench-tabs button.active { color: #fff; background: $primary; }
 .workbench-tabs button:active { transform: scale(.98); }

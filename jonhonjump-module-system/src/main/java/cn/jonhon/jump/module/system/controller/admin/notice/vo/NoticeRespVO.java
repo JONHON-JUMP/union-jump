@@ -41,4 +41,16 @@ public class NoticeRespVO {
     @Schema(description = "附件列表")
     private List<NotifyMessageAttachmentVO> attachments;
 
+    @Schema(description = "接收系统叶子。空表示历史公告，全员可见")
+    private List<NoticeTargetSystemRespVO> targetLeaves;
+
+    @Schema(description = "接收系统叶子名称")
+    private String targetSystemLabel;
+
+    @Schema(description = "当前用户是否已读")
+    private Boolean read;
+
+    @Schema(description = "当前用户是否在接收范围内")
+    private Boolean canRead;
+
 }

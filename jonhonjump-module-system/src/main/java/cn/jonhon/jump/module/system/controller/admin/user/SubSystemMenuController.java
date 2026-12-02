@@ -128,7 +128,7 @@ public class SubSystemMenuController {
     @DeleteMapping("/delete-list")
     @Operation(summary = "批量删除外部系统菜单")
     @Parameter(name = "ids", description = "编号列表", required = true)
-    @PreAuthorize("@ss.hasPermission('sub-system:menu:delete')")
+    @PreAuthorize("@ss.hasRole('super_admin')")
     public CommonResult<Boolean> deleteSubSystemMenuList(@RequestParam("ids") List<Long> ids) {
         subSystemMenuService.deleteSubSystemMenuList(ids);
         return success(true);

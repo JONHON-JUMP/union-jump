@@ -20,6 +20,8 @@ public class SubSystemEmployeeDTO {
     private String workshopName;
     /** 班组编码 */
     private String teamCode;
+    /** 为 true 时把对方人员班组写成空，用于修改页清空班组 */
+    private Boolean clearTeam;
     /** 班组名称（查询回显用） */
     private String teamName;
     /** 域账号 */

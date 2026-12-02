@@ -363,6 +363,13 @@ export default {
       const now = this.snapshotEditFields(this.form)
       return ['nickname', 'cardNo', 'erpNo', 'teamId'].some(key => now[key] !== this.editOrigin[key])
     },
+    shouldClearExternalTeam() {
+      if (!this.editOrigin) {
+        return false
+      }
+      const now = this.snapshotEditFields(this.form)
+      return this.editOrigin.teamId !== '' && now.teamId === ''
+    },
     editFormChanged() {
       if (!this.editOrigin) {
         return true
@@ -555,6 +562,8 @@ export default {
         return this.loadSubOptions(data.subSystemId).then(() => {
           this.applyRosterToForm(data)
           this.form.mainUserId = data.mainUserId
+          // 已关联外部的人推送才有意义；未关联默认不勾，避免未配置接口的系统每次保存都弹同步失败
+          this.form.syncAccount = data.employeeRegistered === '1'
           this.editOrigin = this.snapshotEditFields(this.form)
         })
       }).catch(() => { this.dialogVisible = false })
@@ -636,7 +645,7 @@ export default {
             if (!hasAccount) {
               return { data: { message: (results[0] && results[0].message) || '已同步到业务系统' } }
             }
-            return syncSubSystemUserAccount({ id: savedId }).catch(() => {
+            return syncSubSystemUserAccount({ id: savedId, clearTeam: this.shouldClearExternalTeam() }).catch(() => {
               keep('人员已在业务系统。用户姓名、域账号、刷卡卡号、ERP号、班组同步失败')
               return null
             })

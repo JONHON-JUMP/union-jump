@@ -1019,6 +1019,14 @@ export default {
       const now = this.snapshotEditFields(this.form)
       return ['nickname', 'cardNo', 'erpNo', 'teamId'].some(key => now[key] !== origin[key])
     },
+    shouldClearExternalTeam() {
+      const origin = this.editOrigin
+      if (!origin) {
+        return false
+      }
+      const now = this.snapshotEditFields(this.form)
+      return origin.teamId !== '' && now.teamId === ''
+    },
     editFormChanged() {
       const origin = this.editOrigin
       if (!origin) {
@@ -1128,7 +1136,8 @@ export default {
           cardNo: res.data.cardNo,
           erpNo: res.data.erpNo,
           domainNo: res.data.domainNo,
-          syncAccount: false,
+          // 已关联外部的人推送才有意义；未关联默认不勾，避免未配置接口的系统每次保存都弹同步失败
+          syncAccount: res.data.employeeRegistered === '1',
           registeredApiType: res.data.registeredApiType,
           remark: res.data.remark,
           apiSubSystemId: undefined
@@ -1226,7 +1235,7 @@ export default {
             if (!syncAccount) {
               return Promise.resolve(null)
             }
-            return syncSubSystemUserAccount({ id: savedId })
+            return syncSubSystemUserAccount({ id: savedId, clearTeam: this.shouldClearExternalTeam() })
           }
           if (!shouldRegister) {
             if (syncAccount && !this.syncFieldsChanged()) {

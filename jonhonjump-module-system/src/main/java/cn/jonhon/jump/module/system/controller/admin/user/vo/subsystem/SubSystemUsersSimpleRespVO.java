@@ -10,7 +10,10 @@ public class SubSystemUsersSimpleRespVO {
     @Schema(description = "外部系统用户编号")
     private Long id;
 
-    @Schema(description = "用户昵称")
+    @Schema(description = "用户姓名")
     private String nickname;
+
+    @Schema(description = "用户账号")
+    private String username;
 
 }

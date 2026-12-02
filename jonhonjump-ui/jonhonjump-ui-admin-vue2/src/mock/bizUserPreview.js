@@ -162,7 +162,7 @@ function previewData(config) {
     return { list: [], total: 0 }
   }
   if (path.indexOf('/system/sub-system-team/user-simple-list') >= 0) {
-    return [{ id: 1, nickname: '张三' }]
+    return [{ id: 1, nickname: '张三', username: 'zhangsan' }]
   }
   if (path.indexOf('/system/dict-data/type') >= 0 || path.indexOf('/system/dict-data/list') >= 0) {
     return [

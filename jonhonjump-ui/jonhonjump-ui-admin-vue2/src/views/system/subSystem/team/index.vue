@@ -139,7 +139,7 @@
             <el-option
               v-for="item in userOptions"
               :key="item.id"
-              :label="item.nickname"
+              :label="leaderOptionLabel(item)"
               :value="item.id"
             />
           </el-select>
@@ -148,8 +148,9 @@
           <el-checkbox v-model="form.syncToExternal">同步新增至业务系统</el-checkbox>
           <div class="sync-hint">默认勾选：同步到业务系统，班组编码由接口返回；未配置班组接口时会报错，可取消勾选只建本地（编码取班组名称）。</div>
         </el-form-item>
-        <el-form-item v-else label="同步">
-          <div class="sync-hint is-inline">只改 JUMP，不同步到业务系统；对方已有班组时用行操作【关联外部】绑定编码。修改车间编号会自动解除外部关联（无人员引用时编码还原为班组名称），需重新【关联外部】。</div>
+        <el-form-item v-else label="同步业务系统">
+          <el-checkbox v-model="form.syncToExternal">是否更新数据至业务系统</el-checkbox>
+          <div class="sync-hint">勾选后把班组名称、班组长同步到业务系统（需已【关联外部】）；名称和班组长都没改时不调对方接口。修改车间编号会自动解除外部关联，需重新【关联外部】。</div>
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
@@ -372,6 +373,14 @@ export default {
         })
       })
     },
+    leaderOptionLabel(item) {
+      const name = item && item.nickname ? String(item.nickname).trim() : ''
+      const account = item && item.username ? String(item.username).trim() : ''
+      if (name && account) {
+        return name + '/' + account
+      }
+      return name || account
+    },
     loadUserOptions() {
       if (!this.selectedClient || !this.selectedClient.id) {
         this.userOptions = []
@@ -524,7 +533,8 @@ export default {
           teamCode: res.data.teamCode,
           teamName: res.data.teamName,
           description: res.data.description,
-          teamLeaderId: res.data.teamLeaderId
+          teamLeaderId: res.data.teamLeaderId,
+          syncToExternal: true
         }
         this.open = true
         this.title = '修改班组'
@@ -618,18 +628,28 @@ export default {
         }
         const request = payload.id ? updateSubSystemTeam : createSubSystemTeam
         request(payload).then(res => {
-          const warn = !payload.id && res && res.msg
-          if (warn) {
+          const msg = res && res.msg
+          const syncWarn = msg && (msg.indexOf('失败') !== -1 || msg.indexOf('未关联') !== -1 || msg.indexOf('未找到') !== -1)
+          if (!payload.id && msg) {
             this.$message({
               type: 'warning',
-              message: warn,
+              message: msg,
               duration: 8000,
               showClose: true
             })
           } else if (!payload.id && payload.syncToExternal) {
             this.$modal.msgSuccess('新增成功，已同步到业务系统')
+          } else if (payload.id && syncWarn) {
+            this.$message({
+              type: 'warning',
+              message: msg,
+              duration: 8000,
+              showClose: true
+            })
+          } else if (payload.id && msg) {
+            this.$modal.msgSuccess(msg)
           } else {
-            this.$modal.msgSuccess(this.form.id ? '修改成功' : '新增成功')
+            this.$modal.msgSuccess(payload.id ? '修改成功' : '新增成功')
           }
           this.open = false
           this.getList()
