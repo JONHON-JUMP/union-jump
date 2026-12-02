@@ -12,7 +12,7 @@
             SELECT oid, doc_state, doc_link, doc_version, doc_iteration, SOURCESYS
             FROM DBA_MGR.caoe_doc
             WHERE doc_number = #{docNumber}
-            ORDER BY doc_version DESC, TO_NUMBER(doc_iteration) DESC NULLS LAST
+            ORDER BY LENGTH(doc_version) DESC, doc_version DESC, TO_NUMBER(doc_iteration) DESC NULLS LAST
         )
         WHERE ROWNUM = 1
     </select>
