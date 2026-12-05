@@ -4,8 +4,8 @@
       <div class="notify-detail-heading" :class="{ 'has-read': fromNotice && detail.canRead }">
         <h1 class="notify-detail-title">{{ detail.title }}</h1>
         <div v-if="fromNotice && detail.canRead" class="notify-detail-read">
-          <el-button v-if="detail.read" disabled>确认已阅</el-button>
-          <el-button v-else type="primary" :loading="reading" @click="markRead">确认已阅</el-button>
+          <el-button v-if="detail.read" disabled size="medium" class="read-btn">确认已阅</el-button>
+          <el-button v-else type="primary" size="medium" class="read-btn" :loading="reading" @click="markRead">确认已阅</el-button>
         </div>
       </div>
 
@@ -123,6 +123,14 @@ export default {
       markNoticeRead(noticeId).then(() => {
         this.detail = { ...this.detail, read: true }
         this.$message.success('已标为已读，工作台不再展示')
+        // 已读即完成：提示停留片刻后关闭本详情页，回到来源列表（无历史则回门户首页）
+        window.setTimeout(() => {
+          if (window.history.length > 1 && window.history.state && window.history.state.back) {
+            this.$router.back()
+          } else {
+            this.$router.push({ name: 'MyNotifyMessage' }).catch(() => {})
+          }
+        }, 800)
       }).catch(() => {
         // 失败原因（范围外、网络错误）由请求拦截器统一提示
       }).finally(() => {
@@ -213,7 +221,7 @@ export default {
 }
 
 .notify-detail-heading.has-read .notify-detail-title {
-  padding: 0 128px;
+  padding: 0 190px;
 }
 
 .notify-detail-meta {
@@ -242,6 +250,13 @@ export default {
   right: 0;
   margin: 0;
   transform: translateY(-50%);
+}
+
+/* 确认已阅是详情页的关键操作：比正文/普通按钮大一号、加粗，一眼可见 */
+.notify-detail-read .read-btn {
+  font-size: 16px;
+  font-weight: 700;
+  padding: 12px 26px;
 }
 
 .notify-detail-meta__item .value {
@@ -356,7 +371,7 @@ export default {
   }
 
   .notify-detail-heading.has-read .notify-detail-title {
-    padding: 0 108px;
+    padding: 0 120px;
   }
 }
 </style>

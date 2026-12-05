@@ -1,7 +1,7 @@
 import axios from 'axios'
 import {Message, MessageBox, Notification} from 'element-ui'
 import store from '@/store'
-import {getAccessToken, getRefreshToken, getTenantId, setToken, getVisitTenantId} from '@/utils/auth'
+import {getAccessToken, getRefreshToken, getTenantId, setToken, getVisitTenantId, isLogoutInProgress} from '@/utils/auth'
 import errorCode from '@/utils/errorCode'
 import {getTenantEnable} from "@/utils/ruoyi";
 import { redirectToLogin } from "@/utils/switchUser";
@@ -36,6 +36,38 @@ export let isRelogin = { show: false };
 let requestList = []
 // 是否正在刷新中
 let isRefreshToken = false
+// 多个窗口共用一个刷新令牌，同一时刻只允许一个窗口去换新令牌
+const RefreshLockKey = 'JUMP_TOKEN_REFRESHING'
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function refreshAccessTokenShared() {
+  const previous = getAccessToken()
+  const lockAt = Number(localStorage.getItem(RefreshLockKey) || 0)
+  if (lockAt && Date.now() - lockAt < 15000) {
+    for (let i = 0; i < 40; i++) {
+      await sleep(200)
+      const current = getAccessToken()
+      if (current && current !== previous) {
+        return current
+      }
+      if (!localStorage.getItem(RefreshLockKey)) {
+        break
+      }
+    }
+  }
+  localStorage.setItem(RefreshLockKey, String(Date.now()))
+  try {
+    const refreshTokenRes = await refreshToken()
+    // 刷新令牌只是续命，不宣告持有：被顶页签的在途请求若抢主，会把新持有者顶掉
+    setToken(refreshTokenRes.data, { claimOwnership: false })
+    return getAccessToken()
+  } finally {
+    try { localStorage.removeItem(RefreshLockKey) } catch (e) { /* ignore */ }
+  }
+}
 
 /**
  * 页面级 GET 请求登记：路由切换时统一取消。
@@ -216,9 +248,8 @@ service.interceptors.response.use(async res => {
       }
       // 2. 进行刷新访问令牌
       try {
-        const refreshTokenRes = await refreshToken()
         // 2.1 刷新成功，则回放队列的请求 + 当前请求
-        setToken(refreshTokenRes.data)
+        await refreshAccessTokenShared()
         requestList.forEach(cb => cb())
         return service(res.config)
       } catch (e) {// 为什么需要 catch 异常呢？刷新失败时，请求因为 Promise.reject 触发异常。
@@ -313,6 +344,12 @@ export function getBaseHeader() {
 }
 
 function handleAuthorized() {
+  if (isLogoutInProgress()) {
+    // 用户刚确认过退出/切换用户：期间在途请求的 401 是退出本身造成的，
+    // 静默直达登录页，不再弹「登录状态已过期」第二遍确认框
+    redirectToLogin('/index')
+    return Promise.reject('正在退出登录')
+  }
   if (!isRelogin.show) {
     isRelogin.show = true;
     MessageBox.confirm('登录状态已过期或该账号已在其他设备登录，重新登录后将进入门户默认首页', '系统提示', {

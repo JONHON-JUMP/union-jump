@@ -18,6 +18,7 @@ import { initSessionGuard, destroySessionGuard, pauseSessionGuard } from "@/util
 import { loadSessionIdleTimeoutConfig, getSessionIdleTimeoutMinutes } from "@/utils/sessionIdleConfig";
 import { redirectToLogin } from "@/utils/switchUser";
 import { broadcastForceLoginHome } from "@/utils/portalLogoutBroadcast";
+import { declareBusinessTakeover, isBusinessPortalRoute } from "@/utils/portalBusinessTabGuard";
 
 export default {
   name: "App",
@@ -29,9 +30,25 @@ export default {
     }
   },
   watch: {
-    '$route'() {
-      this.syncSessionGuard()
-    },
+    // 数组形式：两个职责互不干扰。
+    // 1) immediate 宣告：进入子系统业务页即宣告接管共享身份（含刷新/直链落地），
+    //    其它页签若也开着业务页会被提示并自动关闭（见 portalBusinessTabGuard）。
+    // 2) 原有锁屏计时同步：保持非 immediate（mounted 首跑），路由任何变化照旧触发。
+    '$route': [
+      {
+        immediate: true,
+        handler(to) {
+          if (isBusinessPortalRoute(to && to.path)) {
+            declareBusinessTakeover((to.meta && to.meta.menuTitle) || (to.meta && to.meta.title) || '');
+          }
+        }
+      },
+      {
+        handler() {
+          this.syncSessionGuard();
+        }
+      }
+    ],
     sessionLocked(locked) {
       if (locked) {
         pauseSessionGuard()
@@ -65,7 +82,7 @@ export default {
           if (this.$route.meta && this.$route.meta.publicPage) return
           pauseSessionGuard()
           // 空闲锁屏=整机无人：踢掉所有标签页（含其它账号），安全优先
-          broadcastForceLoginHome({ kickAll: true })
+          broadcastForceLoginHome()
           this.$store.dispatch('LogOut').finally(() => {
             this.sessionLocked = true
           })

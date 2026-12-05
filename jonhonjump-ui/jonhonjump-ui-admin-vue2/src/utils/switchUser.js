@@ -1,6 +1,7 @@
 import { MessageBox } from 'element-ui'
 import { destroySessionGuard } from '@/utils/sessionGuard'
 import { broadcastForceLoginHome } from '@/utils/portalLogoutBroadcast'
+import { markLogoutInProgress } from '@/utils/auth'
 
 /** 尽量拿到顶层窗口，避免登录页被套在 iframe / 门户壳里 */
 export function getTopWindow() {
@@ -20,6 +21,8 @@ function buildLoginUrl(redirectPath) {
 /** 切换用户 / 退出登录：清登录态并跳转登录页 */
 export function switchUser(store, redirectPath) {
   destroySessionGuard()
+  // 退出已确认：期间在途请求的 401 一律静默直达登录页，不再弹「登录状态已过期」第二遍
+  markLogoutInProgress()
   // 通知其它标签页：勿带着旧业务页 redirect 去登录
   broadcastForceLoginHome()
   return store.dispatch('LogOut').finally(() => {
@@ -76,6 +79,8 @@ export function promptReloginAndRedirect(options = {}) {
   const go = () => {
     const jump = () => redirectToLogin(redirectPath)
     if (store && typeof store.dispatch === 'function') {
+      // 用户已点「重新登录」：退出期间的在途 401 静默，不弹第二遍「已过期」
+      markLogoutInProgress()
       broadcastForceLoginHome()
       return store.dispatch('LogOut').then(jump).catch(jump)
     }

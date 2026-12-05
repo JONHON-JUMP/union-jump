@@ -1,5 +1,5 @@
 import {login, logout, getInfo, socialLogin, smsLogin} from '@/api/login'
-import {setToken, removeToken, removeVisitTenantId, removeUsername, setUsername} from '@/utils/auth'
+import {setToken, removeToken, removeTenantId, removeVisitTenantId, removeUsername, setUsername} from '@/utils/auth'
 import { resolveUserAvatar, loadRoleAvatarConfig } from '@/utils/defaultAvatar'
 import { getMyCamstarUsername } from '@/api/system/subSystemUsers'
 import { clearCamstarCookie, ensureLocalCamstarCookie, saveCamstarUsername, getCamstarUsername } from '@/utils/camstarCookie'
@@ -237,27 +237,43 @@ const user = {
       )
     },
 
-    // 退出系统（即使后端失败也清本地登录态，避免现场换人后仍残留 Token）
-    LogOut({ commit }) {
-      return new Promise((resolve) => {
-        logout().finally(() => {
-          commit('SET_ROLES', [])
-          commit('SET_PERMISSIONS', [])
-          commit('SET_PERM_RBAC_VERSION', null)
-          commit('SET_ID', 0)
-          commit('SET_NAME', '')
-          commit('SET_NICKNAME', '')
-          commit('portal/RESET_PORTAL', null, { root: true })
-          commit('tagsView/CLEAR_WARM_IFRAME_VIEWS', null, { root: true })
-          commit('tagsView/DEL_ALL_VISITED_VIEWS', null, { root: true })
-          commit('tagsView/DEL_ALL_CACHED_VIEWS', null, { root: true })
+    /**
+     * 退出系统（即使后端失败也清本地登录态，避免现场换人后仍残留 Token）。
+     * @param {object} [payload]
+     * @param {boolean} [payload.keepSharedState=false] 被其它 JUMP 页签顶掉时用：
+     *        不调后端 logout（令牌已被新持有者接管，调了会把对方的登录也注销）、
+     *        不清共享令牌/租户号/Camstar Cookie——那些现在属于新持有页签。
+     *        只清本页签的内存态和页签缓存，然后跳登录页。
+     */
+    LogOut({ commit }, payload) {
+      const keepSharedState = !!(payload && payload.keepSharedState)
+      const cleanup = () => {
+        commit('SET_ROLES', [])
+        commit('SET_PERMISSIONS', [])
+        commit('SET_PERM_RBAC_VERSION', null)
+        commit('SET_ID', 0)
+        commit('SET_NAME', '')
+        commit('SET_NICKNAME', '')
+        commit('portal/RESET_PORTAL', null, { root: true })
+        commit('tagsView/CLEAR_WARM_IFRAME_VIEWS', null, { root: true })
+        commit('tagsView/DEL_ALL_VISITED_VIEWS', null, { root: true })
+        commit('tagsView/DEL_ALL_CACHED_VIEWS', null, { root: true })
+        if (!keepSharedState) {
           removeToken()
+          removeTenantId()
           removeVisitTenantId()
           removeUsername()
           // 清 Camstar 会话残留：现场换人后不得再带上一账号的 Cookie 打开子系统
           clearCamstarCookie()
-          resolve()
-        })
+        }
+        resolve()
+      }
+      if (keepSharedState) {
+        // 被顶：令牌属于新持有者，绝不能碰后端会话，本地内存态直接清
+        return new Promise((resolve) => cleanup())
+      }
+      return new Promise((resolve) => {
+        logout().finally(cleanup)
       })
     }
   }

@@ -67,7 +67,11 @@ export function getBootId() {
 export function logout() {
   return request({
     url: '/system/auth/logout',
-    method: 'post'
+    method: 'post',
+    // isSilent：退出时令牌很可能已被后端踢掉（同账号他处登录）/已过期，
+    // logout 401 不许弹「重新登录」确认框、不进刷新链——退出流程必须直达清理，
+    // 否则用户点「退出」会被一个过期确认框卡住，表现为退不出来
+    headers: { isSilent: true }
   })
 }
 

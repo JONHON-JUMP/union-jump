@@ -15,6 +15,8 @@ import './assets/icons' // icon
 import './permission' // permission control
 import { installChunkLoadGuard } from '@/utils/appVersion'
 import { installPortalLogoutBroadcast } from '@/utils/portalLogoutBroadcast'
+import { installBusinessTabGuard } from '@/utils/portalBusinessTabGuard'
+import { installTabSessionGuard, isTabSessionLost, markLogoutInProgress } from '@/utils/auth'
 import { installJumpPortalLocationListener } from '@/utils/portalIframeNav'
 import { getDicts } from "@/api/system/dict/data";
 import { getConfigKey } from "@/api/infra/config";
@@ -126,6 +128,27 @@ installChunkLoadGuard(router)
 // 保留 chunk 加载失败守卫：发版后旧页面点新路由 chunk 404 时仍会提示刷新，闭环不受影响。
 // startAppVersionPoll()
 installPortalLogoutBroadcast(router)
+installBusinessTabGuard(store, router)
+// JUMP 页签互斥：别的 JUMP 页签接管登录后，本页签立即被顶回登录页。
+// keepSharedState：令牌/Cookie 已属于新持有页签，这里只清本页签内存态，
+// 不调后端 logout（会把新持有者的登录也注销）、不清共享存储。
+installTabSessionGuard(() => {
+  if (!isTabSessionLost()) {
+    return
+  }
+  // 被顶页签正在回登录页：期间在途请求 401 静默，不再弹「登录状态已过期」
+  markLogoutInProgress()
+  store.dispatch('LogOut', { keepSharedState: true }).finally(() => {
+    // kicked=1：告诉登录页「本页签是被顶的」，登录页不抢主、显示登录框，
+    // 避免免登分支反向顶掉新持有者造成互踢死循环
+    try {
+      const topWin = window.top && window.top !== window.self ? window.top : window
+      topWin.location.href = '/login/?redirect=' + encodeURIComponent('/index') + '&kicked=1'
+    } catch (e) {
+      window.location.href = '/login/?redirect=' + encodeURIComponent('/index') + '&kicked=1'
+    }
+  })
+})
 installJumpPortalLocationListener(router)
 
 new Vue({

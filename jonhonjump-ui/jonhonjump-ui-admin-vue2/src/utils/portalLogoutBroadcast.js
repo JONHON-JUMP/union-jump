@@ -1,8 +1,8 @@
 /**
- * 多标签页会话协调：按身份精准踢，不误杀其它账号的并行会话。
- * Token 在 sessionStorage（按标签隔离），用 localStorage 事件跨页广播。
+ * 多窗口会话协调：登录态整个浏览器共用（localStorage），退出/切换用户时
+ * 用 localStorage 事件把所有普通窗口一起带回登录页。
  */
-import { removeToken, removeUsername, getUsername } from '@/utils/auth'
+import { removeToken, removeUsername } from '@/utils/auth'
 import { clearCamstarCookie } from '@/utils/camstarCookie'
 import { destroySessionGuard } from '@/utils/sessionGuard'
 
@@ -13,17 +13,14 @@ function buildLoginHomeUrl() {
 }
 
 /**
- * 广播强制回登录页。
- * @param {object} [options]
- * @param {boolean} [options.kickAll=false] true=踢掉所有标签页（空闲锁屏等整机无人场景）；
- *                                          默认只踢与登出者同账号的标签页，其它账号会话不受影响
+ * 广播强制回登录页。所有普通窗口一起退出；
+ * 接收端 removeToken 会顺带清掉浏览器会话 Cookie，
+ * 让每个窗口下次打开都要求重新登录。
  */
-export function broadcastForceLoginHome(options) {
-  const kickAll = !!(options && options.kickAll)
+export function broadcastForceLoginHome() {
   try {
     localStorage.setItem(FORCE_LOGIN_KEY, JSON.stringify({
-      kickAll,
-      user: getUsername() || '',
+      kickAll: true,
       t: Date.now()
     }))
   } catch (e) { /* ignore */ }
@@ -47,14 +44,9 @@ export function installPortalLogoutBroadcast(router) {
     // 消息解析失败（旧格式/异常）时保守起见全踢，兼容“现场换人”安全需求
     const kickAll = !msg || !!msg.kickAll
     if (!kickAll) {
-      const self = getUsername()
-      // 同账号标签页其 Token 已随本次登出语义失效，必须踢；
-      // 其它账号是独立有效会话，不误杀（多标签页并行登录场景）
-      if (!self || self !== msg.user) {
-        return
-      }
+      return
     }
-    // 本标签仍可能留着旧 Token / 业务页：强制回默认首页登录
+    // 登录态整个浏览器共用：所有普通窗口一起清理并回登录页
     try {
       destroySessionGuard()
       removeToken()
