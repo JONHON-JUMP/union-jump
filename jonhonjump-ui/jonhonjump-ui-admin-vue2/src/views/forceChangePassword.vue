@@ -24,6 +24,7 @@
 
 <script>
 import { updateUserPwd } from '@/api/system/user'
+import { markLogoutInProgress } from '@/utils/auth'
 
 export default {
   name: 'ForceChangePassword',
@@ -72,6 +73,9 @@ export default {
       })
     },
     logout() {
+      // 改密成功流程性登出：用户没确认过「退出」，期间在途 401 静默，
+      // 不再叠一个「登录状态已过期」确认框
+      markLogoutInProgress()
       this.$store.dispatch('LogOut').then(() => {
         window.location.href = '/login/'
       })

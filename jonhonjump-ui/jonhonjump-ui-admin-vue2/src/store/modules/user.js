@@ -266,15 +266,15 @@ const user = {
           // 清 Camstar 会话残留：现场换人后不得再带上一账号的 Cookie 打开子系统
           clearCamstarCookie()
         }
-        resolve()
       }
       if (keepSharedState) {
         // 被顶：令牌属于新持有者，绝不能碰后端会话，本地内存态直接清
-        return new Promise((resolve) => cleanup())
+        cleanup()
+        return Promise.resolve()
       }
-      return new Promise((resolve) => {
-        logout().finally(cleanup)
-      })
+      // 即使后端 logout 失败也必须完成清理并 resolve，
+      // 否则 switchUser / 401 重登的 finally 跳转永远不会执行
+      return logout().finally(cleanup)
     }
   }
 }

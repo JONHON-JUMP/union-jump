@@ -1,7 +1,7 @@
 import axios from 'axios'
 import {Message, MessageBox, Notification} from 'element-ui'
 import store from '@/store'
-import {getAccessToken, getRefreshToken, getTenantId, setToken, getVisitTenantId, isLogoutInProgress} from '@/utils/auth'
+import {getAccessToken, getRefreshToken, getTenantId, setToken, getVisitTenantId, isLogoutInProgress, markLogoutInProgress} from '@/utils/auth'
 import errorCode from '@/utils/errorCode'
 import {getTenantEnable} from "@/utils/ruoyi";
 import { redirectToLogin } from "@/utils/switchUser";
@@ -345,9 +345,9 @@ export function getBaseHeader() {
 
 function handleAuthorized() {
   if (isLogoutInProgress()) {
-    // 用户刚确认过退出/切换用户：期间在途请求的 401 是退出本身造成的，
-    // 静默直达登录页，不再弹「登录状态已过期」第二遍确认框
-    redirectToLogin('/index')
+    // 用户刚确认过退出/切换用户/本页签已被顶：期间在途请求的 401 是退出本身造成的，静默拒绝。
+    // 故意不再导航：退出流程自己正带着正确的参数跳登录页
+    // （被顶页签需要 kicked=1，这里抢跳会把它带进普通登录页 → 免登抢主 → 互踢死循环）
     return Promise.reject('正在退出登录')
   }
   if (!isRelogin.show) {
@@ -360,6 +360,8 @@ function handleAuthorized() {
       }
     ).then(() => {
       isRelogin.show = false;
+      // 用户已确认重新登录：LogOut 期间在途 401 静默，不再弹第二遍
+      markLogoutInProgress();
       store.dispatch('LogOut').then(() => {
         redirectToLogin('/index');
       }).catch(() => {

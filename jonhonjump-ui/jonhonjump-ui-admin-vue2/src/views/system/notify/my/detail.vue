@@ -123,18 +123,23 @@ export default {
       markNoticeRead(noticeId).then(() => {
         this.detail = { ...this.detail, read: true }
         this.$message.success('已标为已读，工作台不再展示')
-        // 已读即完成：提示停留片刻后关闭本详情页，回到来源列表（无历史则回门户首页）
         window.setTimeout(() => {
-          if (window.history.length > 1 && window.history.state && window.history.state.back) {
-            this.$router.back()
-          } else {
-            this.$router.push({ name: 'MyNotifyMessage' }).catch(() => {})
-          }
+          this.closeDetailToHome()
         }, 800)
       }).catch(() => {
         // 失败原因（范围外、网络错误）由请求拦截器统一提示
       }).finally(() => {
         this.reading = false
+      })
+    },
+    closeDetailToHome() {
+      // 先删详情页签再回门户首页：避免首页 sync 把详情页签加回来。
+      // IFRAME_SYNC_SUSPENDED 锁由 returnToPortalHome 自己管理（成功/失败都复位），
+      // 外面不再重复持锁/解锁，避免双写
+      this.$store.dispatch('tagsView/delView', this.$route).finally(() => {
+        this.$store.dispatch('portal/returnToPortalHome').catch(() => {
+          this.$router.replace({ path: '/index' }).catch(() => {})
+        })
       })
     },
     loadNoticeById(noticeId) {
@@ -200,6 +205,7 @@ export default {
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 4px 18px rgba(16, 35, 62, .05);
+  overflow: hidden;
 }
 
 .notify-detail-heading {
@@ -278,6 +284,35 @@ export default {
   font-size: 16px;
   line-height: 2;
   word-break: break-word;
+  overflow: hidden;
+}
+
+.notify-detail-body ::v-deep * {
+  /* 治溢出的主力三件：宽度钳制 + 深层 flex/table 可收缩 + 禁浮动绕排。
+     故意不碰 margin：通配符拍平会把富文本里引用块/嵌套列表的排版缩进全部抹掉 */
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+  float: none !important;
+}
+
+.notify-detail-body ::v-deep img,
+.notify-detail-body ::v-deep video {
+  display: block !important;
+  width: auto !important;
+  max-width: 100% !important;
+  height: auto !important;
+  /* 图片/视频单独居中：不进通配符，避免影响正文段落缩进 */
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* 富文本表格是溢出重灾区：滚动查看而非撑破容器 */
+.notify-detail-body ::v-deep table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .notify-detail-attachments {

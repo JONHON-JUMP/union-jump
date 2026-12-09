@@ -13,7 +13,7 @@
 <script>
 import ThemePicker from "@/components/ThemePicker";
 import SessionLock from "@/components/SessionLock";
-import { getAccessToken } from "@/utils/auth";
+import { getAccessToken, markLogoutInProgress } from "@/utils/auth";
 import { initSessionGuard, destroySessionGuard, pauseSessionGuard } from "@/utils/sessionGuard";
 import { loadSessionIdleTimeoutConfig, getSessionIdleTimeoutMinutes } from "@/utils/sessionIdleConfig";
 import { redirectToLogin } from "@/utils/switchUser";
@@ -81,7 +81,9 @@ export default {
         initSessionGuard(() => {
           if (this.$route.meta && this.$route.meta.publicPage) return
           pauseSessionGuard()
-          // 空闲锁屏=整机无人：踢掉所有标签页（含其它账号），安全优先
+          // 空闲锁屏=整机无人：踢掉所有标签页（含其它账号），安全优先。
+          // 打静默标记：锁屏期间没人会去点「重新登录」确认框
+          markLogoutInProgress()
           broadcastForceLoginHome()
           this.$store.dispatch('LogOut').finally(() => {
             this.sessionLocked = true
