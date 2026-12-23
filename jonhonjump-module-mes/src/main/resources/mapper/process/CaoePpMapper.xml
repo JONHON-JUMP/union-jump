@@ -18,13 +18,21 @@
     </select>
 
     <select id="queryProcessState" resultType="java.lang.String">
-        SELECT pp_state FROM DBA_MGR.CAOE_PP
-        WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version} AND ROWNUM = 1
+        SELECT pp_state FROM (
+            SELECT pp_state FROM DBA_MGR.CAOE_PP
+            WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version}
+            ORDER BY TO_NUMBER(PP_ITERATION) DESC NULLS LAST
+        )
+        WHERE ROWNUM = 1
     </select>
 
     <select id="queryProcessSourceSystem" resultType="java.lang.String">
-        SELECT SOURCESYS FROM DBA_MGR.CAOE_PP
-        WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version} AND ROWNUM = 1
+        SELECT SOURCESYS FROM (
+            SELECT SOURCESYS FROM DBA_MGR.CAOE_PP
+            WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version}
+            ORDER BY TO_NUMBER(PP_ITERATION) DESC NULLS LAST
+        )
+        WHERE ROWNUM = 1
     </select>
 
     <select id="queryChildOperations"
@@ -35,13 +43,21 @@
     </select>
 
     <select id="queryProcessOid" resultType="java.lang.String">
-        SELECT oid FROM DBA_MGR.CAOE_PP
-        WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version} AND ROWNUM = 1
+        SELECT oid FROM (
+            SELECT oid FROM DBA_MGR.CAOE_PP
+            WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version}
+            ORDER BY TO_NUMBER(PP_ITERATION) DESC NULLS LAST
+        )
+        WHERE ROWNUM = 1
     </select>
 
     <select id="queryProcessLink" resultType="java.lang.String">
-        SELECT pp_link FROM DBA_MGR.CAOE_PP
-        WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version} AND ROWNUM = 1
+        SELECT pp_link FROM (
+            SELECT pp_link FROM DBA_MGR.CAOE_PP
+            WHERE PP_NUMBER = #{accno} AND PP_VERSION = #{version}
+            ORDER BY TO_NUMBER(PP_ITERATION) DESC NULLS LAST
+        )
+        WHERE ROWNUM = 1
     </select>
 
     <select id="queryPdmOperationLink" resultType="java.lang.String">
